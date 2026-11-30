@@ -1,0 +1,384 @@
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use image::RgbImage;
+use oc_core::adjust::Adjustments;
+use oc_core::export::apply_lut_to_image_adjusted;
+use oc_core::image_io::load_rgb_image;
+use oc_core::lut::{build_match_lut, validate_lut};
+use oc_core::stats::{compute_stats, ImageStats};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, State};
+
+const MAX_REPORTED_ERRORS: usize = 20;
+
+#[derive(Default)]
+pub struct BatchState {
+    active: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+impl BatchState {
+    fn begin(&self) -> Result<Arc<AtomicBool>, String> {
+        let mut slot = self
+            .active
+            .lock()
+            .map_err(|_| "批量任务状态不可用".to_string())?;
+        if slot.is_some() {
+            return Err("已有批量导出任务正在进行".into());
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        *slot = Some(flag.clone());
+        Ok(flag)
+    }
+
+    fn finish(&self, flag: &Arc<AtomicBool>) {
+        if let Ok(mut slot) = self.active.lock() {
+            if slot
+                .as_ref()
+                .is_some_and(|active| Arc::ptr_eq(active, flag))
+            {
+                *slot = None;
+            }
+        }
+    }
+
+    fn cancel(&self) -> bool {
+        if let Ok(slot) = self.active.lock() {
+            if let Some(flag) = slot.as_ref() {
+                flag.store(true, Ordering::Relaxed);
+                return true;
+            }
+        }
+        false
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchExportRequest {
+    pub photo_paths: Vec<String>,
+    pub output_dir: Option<String>,
+    pub mode: String,
+    pub ref_stats: Option<String>,
+    pub lut_b64: Option<String>,
+    pub lut_size: u32,
+    pub strength: f32,
+    #[serde(default)]
+    pub adjustments: Adjustments,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchProgressDto {
+    done: usize,
+    total: usize,
+    name: String,
+    ok: bool,
+    error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchFailureDto {
+    pub path: String,
+    pub error: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchResultDto {
+    pub exported: usize,
+    pub failed: usize,
+    pub canceled: bool,
+    pub output_dir: String,
+    pub elapsed_ms: u64,
+    pub errors: Vec<BatchFailureDto>,
+}
+
+struct Prepared {
+    ref_stats: Option<ImageStats>,
+    lut: Option<Vec<u8>>,
+    size: u32,
+    strength: f32,
+    adjustments: Adjustments,
+}
+
+impl Prepared {
+    fn from_request(request: &BatchExportRequest) -> Result<Self, String> {
+        let strength = request.strength.clamp(0.0, 1.0);
+        let adjustments = request.adjustments.sanitized();
+        match request.mode.as_str() {
+            "adaptive" => {
+                let raw = request
+                    .ref_stats
+                    .as_deref()
+                    .ok_or("自适应批量需要参考图统计，请先匹配色彩或应用 Look")?;
+                let stats: ImageStats = serde_json::from_str(raw)
+                    .map_err(|error| format!("参考图统计无效: {error}"))?;
+                Ok(Self {
+                    ref_stats: Some(stats),
+                    lut: None,
+                    size: request.lut_size.clamp(2, 65),
+                    strength,
+                    adjustments,
+                })
+            }
+            "fixed" => {
+                let size = request.lut_size;
+                if !(2..=65).contains(&size) {
+                    return Err(format!("LUT 尺寸无效: {size}"));
+                }
+                let encoded = request
+                    .lut_b64
+                    .as_deref()
+                    .ok_or("固定批量需要当前 LUT")?;
+                let lut = STANDARD
+                    .decode(encoded.as_bytes())
+                    .map_err(|error| format!("LUT 数据损坏: {error}"))?;
+                validate_lut(&lut, size).map_err(|error| error.to_string())?;
+                Ok(Self {
+                    ref_stats: None,
+                    lut: Some(lut),
+                    size,
+                    strength,
+                    adjustments,
+                })
+            }
+            other => Err(format!("未知的批量模式: {other}")),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn batch_export(
+    app: AppHandle,
+    request: BatchExportRequest,
+    state: State<'_, BatchState>,
+) -> Result<BatchResultDto, String> {
+    let flag = state.begin()?;
+    let worker_flag = flag.clone();
+    let joined =
+        tauri::async_runtime::spawn_blocking(move || run_batch(&app, request, &worker_flag)).await;
+    state.finish(&flag);
+    joined.map_err(|error| format!("后台任务失败: {error}"))?
+}
+
+#[tauri::command]
+pub fn cancel_batch(state: State<'_, BatchState>) -> Result<bool, String> {
+    Ok(state.cancel())
+}
+
+fn run_batch(
+    app: &AppHandle,
+    request: BatchExportRequest,
+    cancel: &AtomicBool,
+) -> Result<BatchResultDto, String> {
+    if request.photo_paths.is_empty() {
+        return Err("没有可导出的照片".into());
+    }
+    let prepared = Prepared::from_request(&request)?;
+    let total = request.photo_paths.len();
+    let output_dir = resolve_output_dir(&request)?;
+    std::fs::create_dir_all(&output_dir)
+        .map_err(|error| format!("无法创建输出目录: {error}"))?;
+
+    let started = Instant::now();
+    let mut exported = 0usize;
+    let mut failed = 0usize;
+    let mut errors = Vec::new();
+    let mut canceled = false;
+
+    for (index, raw) in request.photo_paths.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            canceled = true;
+            break;
+        }
+
+        let source = Path::new(raw);
+        let name = source
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_string();
+        let result = process_file(source, &output_dir, &prepared);
+        let (ok, error) = match result {
+            Ok(_) => {
+                exported += 1;
+                (true, None)
+            }
+            Err(message) => {
+                failed += 1;
+                if errors.len() < MAX_REPORTED_ERRORS {
+                    errors.push(BatchFailureDto {
+                        path: raw.clone(),
+                        error: message.clone(),
+                    });
+                }
+                (false, Some(message))
+            }
+        };
+        let _ = app.emit(
+            "batch-progress",
+            BatchProgressDto {
+                done: index + 1,
+                total,
+                name,
+                ok,
+                error,
+            },
+        );
+    }
+
+    Ok(BatchResultDto {
+        exported,
+        failed,
+        canceled,
+        output_dir: output_dir.to_string_lossy().into_owned(),
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        errors,
+    })
+}
+
+fn process_file(source: &Path, output_dir: &Path, prepared: &Prepared) -> Result<PathBuf, String> {
+    let image = load_rgb_image(source).map_err(|error| format!("无法读取图片: {error}"))?;
+    let mut image = transform(image, prepared)?;
+    let output = unique_output_path(output_dir, source);
+
+    #[cfg(windows)]
+    crate::wic_jpeg::save_jpeg(&mut image, &output)?;
+    #[cfg(not(windows))]
+    oc_core::image_io::save_image(&image, &output, 92).map_err(|error| error.to_string())?;
+
+    Ok(output)
+}
+
+fn transform(image: RgbImage, prepared: &Prepared) -> Result<RgbImage, String> {
+    if let Some(reference) = &prepared.ref_stats {
+        let target = compute_stats(&image);
+        let lut = build_match_lut(reference, &target, prepared.size);
+        apply_lut_to_image_adjusted(
+            image,
+            &lut,
+            prepared.size,
+            prepared.strength,
+            &prepared.adjustments,
+        )
+        .map_err(|error| error.to_string())
+    } else {
+        let lut = prepared
+            .lut
+            .as_deref()
+            .expect("fixed batch has a prepared LUT");
+        apply_lut_to_image_adjusted(
+            image,
+            lut,
+            prepared.size,
+            prepared.strength,
+            &prepared.adjustments,
+        )
+        .map_err(|error| error.to_string())
+    }
+}
+
+fn resolve_output_dir(request: &BatchExportRequest) -> Result<PathBuf, String> {
+    if let Some(dir) = request
+        .output_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return Ok(PathBuf::from(dir));
+    }
+    let first = request
+        .photo_paths
+        .first()
+        .ok_or("没有可导出的照片")?;
+    let parent = Path::new(first)
+        .parent()
+        .ok_or("无法从照片路径推导输出目录")?;
+    Ok(parent.join("OpenColorby-output"))
+}
+
+fn unique_output_path(output_dir: &Path, source: &Path) -> PathBuf {
+    let stem = source
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty())
+        .unwrap_or("photo");
+    let mut candidate = output_dir.join(format!("{stem}-colorby.jpg"));
+    let mut index = 2u32;
+    while candidate.exists() {
+        candidate = output_dir.join(format!("{stem}-colorby-{index}.jpg"));
+        index += 1;
+    }
+    candidate
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgb;
+    use oc_core::lut::identity_lut;
+
+    fn fixed_prepared(size: u32) -> Prepared {
+        Prepared {
+            ref_stats: None,
+            lut: Some(identity_lut(size)),
+            size,
+            strength: 1.0,
+            adjustments: Adjustments::default(),
+        }
+    }
+
+    #[test]
+    fn batch_state_rejects_concurrent_jobs_and_cancels() {
+        let state = BatchState::default();
+        let flag = state.begin().unwrap();
+        assert!(state.begin().is_err());
+        assert!(state.cancel());
+        assert!(flag.load(Ordering::Relaxed));
+        state.finish(&flag);
+        assert!(state.begin().is_ok());
+    }
+
+    #[test]
+    fn unique_output_names_do_not_overwrite() {
+        let dir = std::env::temp_dir().join(format!("oc-batch-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("shot.jpg");
+        std::fs::write(&source, b"x").unwrap();
+
+        let first = unique_output_path(&dir, &source);
+        assert_eq!(first.file_name().unwrap(), "shot-colorby.jpg");
+        std::fs::write(&first, b"x").unwrap();
+        let second = unique_output_path(&dir, &source);
+        assert_eq!(second.file_name().unwrap(), "shot-colorby-2.jpg");
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn fixed_batch_writes_a_readable_jpeg() {
+        let dir = std::env::temp_dir().join(format!("oc-batch-fixed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("source.jpg");
+        RgbImage::from_fn(64, 48, |x, y| Rgb([x as u8 * 3, y as u8 * 4, 120]))
+            .save_with_format(&source, image::ImageFormat::Jpeg)
+            .unwrap();
+
+        let output = process_file(&source, &dir, &fixed_prepared(17)).unwrap();
+        assert!(output.exists());
+        let decoded = image::open(&output).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (64, 48));
+
+        let second = process_file(&source, &dir, &fixed_prepared(17)).unwrap();
+        assert_ne!(second, output);
+
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

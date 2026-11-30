@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+src-tauri/target/
+*.log
+.DS_Store
+.vscode/
+.idea/
+/samples/
+.tools/
+
+vibe_images/
