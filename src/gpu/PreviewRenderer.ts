@@ -25,6 +25,20 @@ uniform vec3 u_hsl[8];
 uniform float u_hsl_on;
 uniform float u_clarity;
 uniform vec2 u_tap;
+uniform vec3 u_wheels[3];
+uniform float u_wheels_on;
+uniform float u_tone;
+uniform vec4 u_curve_master;
+uniform float u_curve_master_end;
+uniform vec4 u_curve_r;
+uniform float u_curve_r_end;
+uniform vec4 u_curve_g;
+uniform float u_curve_g_end;
+uniform vec4 u_curve_b;
+uniform float u_curve_b_end;
+uniform float u_curves_on;
+uniform float u_grain;
+uniform float u_skin;
 
 out vec4 out_color;
 
@@ -79,6 +93,98 @@ vec3 apply_hsl(vec3 c) {
   return hsv_to_rgb(hsv);
 }
 
+vec3 wheel_offset(vec2 position) {
+  float radius = min(length(position), 1.0);
+  if (radius <= 1e-4) {
+    return vec3(0.0);
+  }
+  float hue = atan(position.y, position.x) / 6.28318530718;
+  if (hue < 0.0) {
+    hue += 1.0;
+  }
+  vec3 wheel = hsv_to_rgb(vec3(hue, 1.0, 1.0));
+  return (wheel - luma(wheel)) * radius;
+}
+
+vec3 apply_wheels(vec3 c) {
+  float l = luma(c);
+  float shadow = (1.0 - l) * (1.0 - l);
+  float mid = 1.0 - (2.0 * l - 1.0) * (2.0 * l - 1.0);
+  float highlight = l * l;
+  vec3 lift = wheel_offset(u_wheels[0].xy);
+  vec3 gamma = wheel_offset(u_wheels[1].xy);
+  vec3 gain = wheel_offset(u_wheels[2].xy);
+  float luma_shift = u_wheels[0].z * 0.20 * shadow
+    + u_wheels[1].z * 0.20 * mid
+    + u_wheels[2].z * 0.20 * highlight;
+  c += lift * 0.30 * shadow;
+  c *= vec3(1.0) + gamma * 0.55 * mid;
+  c *= vec3(1.0) + gain * 0.45 * highlight;
+  return clamp(c + vec3(luma_shift), 0.0, 1.0);
+}
+
+vec3 apply_tone(vec3 c) {
+  vec3 x = clamp(c, 0.0, 1.0);
+  vec3 soft = x * x * (3.0 - 2.0 * x);
+  return clamp(x + (soft - x) * u_tone, 0.0, 1.0);
+}
+
+float interp5(vec4 points, float endpoint, float value) {
+  float position = clamp(value, 0.0, 1.0) * 4.0;
+  return points.x * max(1.0 - abs(position), 0.0)
+    + points.y * max(1.0 - abs(position - 1.0), 0.0)
+    + points.z * max(1.0 - abs(position - 2.0), 0.0)
+    + points.w * max(1.0 - abs(position - 3.0), 0.0)
+    + endpoint * max(1.0 - abs(position - 4.0), 0.0);
+}
+
+vec3 apply_curves(vec3 c) {
+  vec3 master = clamp(vec3(
+    interp5(u_curve_master, u_curve_master_end, c.r),
+    interp5(u_curve_master, u_curve_master_end, c.g),
+    interp5(u_curve_master, u_curve_master_end, c.b)
+  ), 0.0, 1.0);
+  return clamp(vec3(
+    interp5(u_curve_r, u_curve_r_end, master.r),
+    interp5(u_curve_g, u_curve_g_end, master.g),
+    interp5(u_curve_b, u_curve_b_end, master.b)
+  ), 0.0, 1.0);
+}
+
+float smoothstep_range(float edge0, float edge1, float value) {
+  float t = clamp((value - edge0) / (edge1 - edge0), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+float skin_weight(vec3 c) {
+  vec3 hsv = rgb_to_hsv(clamp(c, 0.0, 1.0));
+  float distance = abs(hsv.x - 0.07);
+  distance = min(distance, 1.0 - distance);
+  float hue_weight = max(1.0 - distance / 0.07, 0.0);
+  return hue_weight
+    * smoothstep_range(0.15, 0.45, hsv.y)
+    * smoothstep_range(0.12, 0.35, hsv.z);
+}
+
+float grain_noise(vec2 coord) {
+  uint hash = uint(coord.x) * 374761393u
+    + uint(coord.y) * 668265263u
+    + 0x9E3779B9u;
+  hash = (hash ^ (hash >> 13u)) * 1274126177u;
+  hash ^= hash >> 16u;
+  return float(hash & 0xFFFFu) / 65535.0 - 0.5;
+}
+
+vec3 apply_grain(vec3 c) {
+  if (u_grain <= 1e-4) {
+    return c;
+  }
+  float l = luma(c);
+  float mask = 1.0 - pow(2.0 * l - 1.0, 2.0);
+  float delta = grain_noise(gl_FragCoord.xy) * u_grain * 0.12 * mask;
+  return clamp(c + vec3(delta), 0.0, 1.0);
+}
+
 vec3 adjust(vec3 source) {
   vec3 c = clamp(source, 0.0, 1.0);
 
@@ -100,6 +206,15 @@ vec3 adjust(vec3 source) {
   }
   if (abs(u_adj0.y) > 1e-4) {
     c = (c - 0.5) * (1.0 + 0.6 * u_adj0.y) + 0.5;
+  }
+  if (u_wheels_on > 0.5) {
+    c = apply_wheels(c);
+  }
+  if (abs(u_tone) > 1e-4) {
+    c = apply_tone(c);
+  }
+  if (u_curves_on > 0.5) {
+    c = apply_curves(c);
   }
   if (u_hsl_on > 0.5) {
     c = apply_hsl(c);
@@ -135,7 +250,9 @@ void main() {
 
   vec3 base = adjust(source);
   vec3 graded = texture(u_lut, clamp(base, 0.0, 1.0)).rgb;
-  vec3 result = mix(base, graded, clamp(u_strength, 0.0, 1.0));
+  float protection = 1.0 - u_skin * skin_weight(base);
+  float effective = clamp(u_strength, 0.0, 1.0) * clamp(protection, 0.0, 1.0);
+  vec3 result = apply_grain(mix(base, graded, effective));
 
   if (u_split >= 0.0) {
     result = v_uv.x < u_split ? source : result;
@@ -230,6 +347,16 @@ export class PreviewRenderer {
   private readonly uHslOn: WebGLUniformLocation;
   private readonly uClarity: WebGLUniformLocation;
   private readonly uTap: WebGLUniformLocation;
+  private readonly uWheels: WebGLUniformLocation;
+  private readonly uWheelsOn: WebGLUniformLocation;
+  private readonly uTone: WebGLUniformLocation;
+  private readonly curveUniforms: Array<{
+    points: WebGLUniformLocation;
+    end: WebGLUniformLocation;
+  }>;
+  private readonly uCurvesOn: WebGLUniformLocation;
+  private readonly uGrain: WebGLUniformLocation;
+  private readonly uSkin: WebGLUniformLocation;
 
   private imageLoaded = false;
   private imageToken = 0;
@@ -259,6 +386,16 @@ export class PreviewRenderer {
     this.uHslOn = requiredUniform(gl, this.program, "u_hsl_on");
     this.uClarity = requiredUniform(gl, this.program, "u_clarity");
     this.uTap = requiredUniform(gl, this.program, "u_tap");
+    this.uWheels = requiredUniform(gl, this.program, "u_wheels[0]");
+    this.uWheelsOn = requiredUniform(gl, this.program, "u_wheels_on");
+    this.uTone = requiredUniform(gl, this.program, "u_tone");
+    this.curveUniforms = ["master", "r", "g", "b"].map((channel) => ({
+      points: requiredUniform(gl, this.program, `u_curve_${channel}`),
+      end: requiredUniform(gl, this.program, `u_curve_${channel}_end`),
+    }));
+    this.uCurvesOn = requiredUniform(gl, this.program, "u_curves_on");
+    this.uGrain = requiredUniform(gl, this.program, "u_grain");
+    this.uSkin = requiredUniform(gl, this.program, "u_skin");
 
     gl.useProgram(this.program);
     gl.uniform1i(requiredUniform(gl, this.program, "u_image"), 0);
@@ -445,6 +582,41 @@ export class PreviewRenderer {
     gl.uniform3fv(this.uHsl, hsl);
     gl.uniform1f(this.uHslOn, hslOn);
     gl.uniform1f(this.uClarity, adjust.clarity);
+
+    let wheelsOn = 0;
+    const wheels = new Float32Array(9);
+    for (let wheel = 0; wheel < 3; wheel += 1) {
+      const values = adjust.wheels?.[wheel] ?? [0, 0, 0];
+      for (let axis = 0; axis < 3; axis += 1) {
+        const value = values[axis] ?? 0;
+        wheels[wheel * 3 + axis] = value;
+        if (Math.abs(value) > 1e-4) wheelsOn = 1;
+      }
+    }
+    gl.uniform3fv(this.uWheels, wheels);
+    gl.uniform1f(this.uWheelsOn, wheelsOn);
+    gl.uniform1f(this.uTone, adjust.tone ?? 0);
+
+    let curvesOn = 0;
+    for (let channel = 0; channel < 4; channel += 1) {
+      const fallback = [0, 0.25, 0.5, 0.75, 1];
+      const curve = adjust.curves?.[channel] ?? fallback;
+      const target = this.curveUniforms[channel];
+      gl.uniform4f(target.points, curve[0], curve[1], curve[2], curve[3]);
+      gl.uniform1f(target.end, curve[4]);
+      for (let index = 0; index < 5; index += 1) {
+        if (Math.abs((curve[index] ?? fallback[index]) - fallback[index]) > 1e-4) {
+          curvesOn = 1;
+        }
+      }
+    }
+    gl.uniform1f(this.uCurvesOn, curvesOn);
+    gl.uniform1f(this.uGrain, Math.min(1, Math.max(0, adjust.grain ?? 0)));
+    gl.uniform1f(
+      this.uSkin,
+      Math.min(1, Math.max(0, adjust.skinProtection ?? 0)),
+    );
+
     const maxDim = Math.max(this.canvas.width, this.canvas.height);
     gl.uniform2f(
       this.uTap,
@@ -453,6 +625,34 @@ export class PreviewRenderer {
     );
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+  }
+
+  samplePixels(maxEdge = 180, forceGraded = true): ImageData | null {
+    if (!this.imageLoaded || this.disposed) return null;
+    const previousSplit = this.split;
+    if (forceGraded && previousSplit >= 0) {
+      this.split = -1;
+      this.render();
+    }
+
+    const scale = Math.min(1, maxEdge / Math.max(this.canvas.width, this.canvas.height));
+    const width = Math.max(1, Math.round(this.canvas.width * scale));
+    const height = Math.max(1, Math.round(this.canvas.height * scale));
+    const offscreen = document.createElement("canvas");
+    offscreen.width = width;
+    offscreen.height = height;
+    const context = offscreen.getContext("2d", { willReadFrequently: true });
+    let result: ImageData | null = null;
+    if (context) {
+      context.drawImage(this.canvas, 0, 0, width, height);
+      result = context.getImageData(0, 0, width, height);
+    }
+
+    if (forceGraded && previousSplit >= 0) {
+      this.split = previousSplit;
+      this.render();
+    }
+    return result;
   }
 
   async toBlob(type = "image/jpeg", quality = 0.92): Promise<Blob | null> {

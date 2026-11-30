@@ -15,7 +15,18 @@ export interface Adjustments {
   /** Eight bands (red, orange, yellow, green, cyan, blue, purple, magenta). */
   hsl: Array<[number, number, number]>;
   clarity: number;
+  grain: number;
+  skinProtection: number;
+  tone: number;
+  /** Lift / Gamma / Gain, each `[x, y, luma]`. */
+  wheels: Array<[number, number, number]>;
+  /** Master, red, green, blue; five y values each. */
+  curves: Array<[number, number, number, number, number]>;
 }
+
+export const LINEAR_CURVE: [number, number, number, number, number] = [
+  0, 0.25, 0.5, 0.75, 1,
+];
 
 export function emptyAdjustments(): Adjustments {
   return {
@@ -29,6 +40,17 @@ export function emptyAdjustments(): Adjustments {
     saturation: 0,
     hsl: Array.from({ length: 8 }, () => [0, 0, 0] as [number, number, number]),
     clarity: 0,
+    grain: 0,
+    skinProtection: 0,
+    tone: 0,
+    wheels: Array.from({ length: 3 }, () => [0, 0, 0] as [number, number, number]),
+    curves: Array.from({ length: 4 }, () => [...LINEAR_CURVE] as [
+      number,
+      number,
+      number,
+      number,
+      number,
+    ]),
   };
 }
 
@@ -97,9 +119,12 @@ export interface LookItem {
 
 export type BatchMode = "adaptive" | "fixed";
 
+export type ExportFormat = "jpg" | "png";
+
 export interface BatchProgress {
   done: number;
   total: number;
+  path: string;
   name: string;
   ok: boolean;
   error: string | null;
@@ -232,6 +257,7 @@ export async function exportPhoto(request: {
   lutB64: string;
   lutSize: number;
   strength: number;
+  quality?: number;
   adjustments: Adjustments;
 }): Promise<ExportPhotoResult> {
   return invoke<ExportPhotoResult>("export_photo", { request });
@@ -304,6 +330,10 @@ export async function batchExport(request: {
   lutB64: string | null;
   lutSize: number;
   strength: number;
+  format: ExportFormat;
+  quality: number;
+  naming: string;
+  includeCube: boolean;
   adjustments: Adjustments;
 }): Promise<BatchExportResult> {
   return invoke<BatchExportResult>("batch_export", { request });

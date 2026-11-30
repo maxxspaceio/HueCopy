@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use image::RgbImage;
+use image::{ImageFormat, RgbImage};
 use oc_core::adjust::Adjustments;
 use oc_core::export::apply_lut_to_image_adjusted;
 use oc_core::image_io::load_rgb_image;
@@ -14,6 +14,41 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
 const MAX_REPORTED_ERRORS: usize = 20;
+
+fn default_format() -> String {
+    "jpg".into()
+}
+
+fn default_quality() -> u8 {
+    92
+}
+
+fn default_naming() -> String {
+    "{name}_HueCopy".into()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OutputFormat {
+    Jpeg,
+    Png,
+}
+
+impl OutputFormat {
+    fn parse(value: &str) -> Result<Self, String> {
+        match value.to_ascii_lowercase().as_str() {
+            "jpg" | "jpeg" => Ok(Self::Jpeg),
+            "png" => Ok(Self::Png),
+            other => Err(format!("不支持的导出格式: {other}")),
+        }
+    }
+
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Jpeg => "jpg",
+            Self::Png => "png",
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct BatchState {
@@ -66,6 +101,14 @@ pub struct BatchExportRequest {
     pub lut_b64: Option<String>,
     pub lut_size: u32,
     pub strength: f32,
+    #[serde(default = "default_format")]
+    pub format: String,
+    #[serde(default = "default_quality")]
+    pub quality: u8,
+    #[serde(default = "default_naming")]
+    pub naming: String,
+    #[serde(default)]
+    pub include_cube: bool,
     #[serde(default)]
     pub adjustments: Adjustments,
 }
@@ -75,6 +118,7 @@ pub struct BatchExportRequest {
 struct BatchProgressDto {
     done: usize,
     total: usize,
+    path: String,
     name: String,
     ok: bool,
     error: Option<String>,
@@ -103,6 +147,10 @@ struct Prepared {
     lut: Option<Vec<u8>>,
     size: u32,
     strength: f32,
+    format: OutputFormat,
+    quality: u8,
+    naming: String,
+    include_cube: bool,
     adjustments: Adjustments,
 }
 
@@ -110,21 +158,36 @@ impl Prepared {
     fn from_request(request: &BatchExportRequest) -> Result<Self, String> {
         let strength = request.strength.clamp(0.0, 1.0);
         let adjustments = request.adjustments.sanitized();
-        match request.mode.as_str() {
+        let format = OutputFormat::parse(&request.format)?;
+        let naming = request.naming.trim();
+        let naming = if naming.is_empty() {
+            default_naming()
+        } else {
+            naming.to_string()
+        };
+        let include_cube = request.include_cube;
+        let base = match request.mode.as_str() {
             "adaptive" => {
+                if include_cube {
+                    return Err("自适应批量没有单一 LUT，无法随包导出 .cube".into());
+                }
                 let raw = request
                     .ref_stats
                     .as_deref()
                     .ok_or("自适应批量需要参考图统计，请先匹配色彩或应用 Look")?;
                 let stats: ImageStats = serde_json::from_str(raw)
                     .map_err(|error| format!("参考图统计无效: {error}"))?;
-                Ok(Self {
+                Self {
                     ref_stats: Some(stats),
                     lut: None,
                     size: request.lut_size.clamp(2, 65),
                     strength,
+                    format,
+                    quality: request.quality,
+                    naming,
+                    include_cube,
                     adjustments,
-                })
+                }
             }
             "fixed" => {
                 let size = request.lut_size;
@@ -139,16 +202,34 @@ impl Prepared {
                     .decode(encoded.as_bytes())
                     .map_err(|error| format!("LUT 数据损坏: {error}"))?;
                 validate_lut(&lut, size).map_err(|error| error.to_string())?;
-                Ok(Self {
+                Self {
                     ref_stats: None,
                     lut: Some(lut),
                     size,
                     strength,
+                    format,
+                    quality: request.quality,
+                    naming,
+                    include_cube,
                     adjustments,
-                })
+                }
             }
-            other => Err(format!("未知的批量模式: {other}")),
-        }
+            other => return Err(format!("未知的批量模式: {other}")),
+        };
+        Ok(Self {
+            quality: base.quality.clamp(1, 100),
+            ..base
+        })
+    }
+
+    fn write_cube(&self, output_dir: &Path) -> Result<(), String> {
+        let Some(lut) = self.lut.as_deref() else {
+            return Ok(());
+        };
+        let path = output_dir.join("HueCopy-recipe.cube");
+        oc_core::lut::write_cube(lut, self.size, &path)
+            .map(|_| ())
+            .map_err(|error| format!("无法写出 .cube: {error}"))
     }
 }
 
@@ -225,11 +306,16 @@ fn run_batch(
             BatchProgressDto {
                 done: index + 1,
                 total,
+                path: raw.clone(),
                 name,
                 ok,
                 error,
             },
         );
+    }
+
+    if exported > 0 && prepared.include_cube {
+        prepared.write_cube(&output_dir)?;
     }
 
     Ok(BatchResultDto {
@@ -245,12 +331,31 @@ fn run_batch(
 fn process_file(source: &Path, output_dir: &Path, prepared: &Prepared) -> Result<PathBuf, String> {
     let image = load_rgb_image(source).map_err(|error| format!("无法读取图片: {error}"))?;
     let mut image = transform(image, prepared)?;
-    let output = unique_output_path(output_dir, source);
+    let output = unique_output_path(
+        output_dir,
+        source,
+        prepared.format,
+        &prepared.naming,
+    );
 
-    #[cfg(windows)]
-    crate::wic_jpeg::save_jpeg(&mut image, &output)?;
-    #[cfg(not(windows))]
-    oc_core::image_io::save_image(&image, &output, 92).map_err(|error| error.to_string())?;
+    match prepared.format {
+        OutputFormat::Jpeg => {
+            #[cfg(windows)]
+            crate::wic_jpeg::save_jpeg_with_quality(
+                &mut image,
+                &output,
+                prepared.quality as f32 / 100.0,
+            )?;
+            #[cfg(not(windows))]
+            oc_core::image_io::save_image(&image, &output, prepared.quality)
+                .map_err(|error| error.to_string())?;
+        }
+        OutputFormat::Png => {
+            image
+                .save_with_format(&output, ImageFormat::Png)
+                .map_err(|error| format!("无法写入 PNG: {error}"))?;
+        }
+    }
 
     Ok(output)
 }
@@ -299,19 +404,52 @@ fn resolve_output_dir(request: &BatchExportRequest) -> Result<PathBuf, String> {
     let parent = Path::new(first)
         .parent()
         .ok_or("无法从照片路径推导输出目录")?;
-    Ok(parent.join("OpenColorby-output"))
+    Ok(parent.join("HueCopy-output"))
 }
 
-fn unique_output_path(output_dir: &Path, source: &Path) -> PathBuf {
+fn sanitize_stem(value: &str) -> String {
+    let cleaned: String = value
+        .chars()
+        .filter(|ch| !ch.is_control() && !matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
+        .collect();
+    cleaned.trim_matches([' ', '.']).to_string()
+}
+
+fn output_stem(naming: &str, stem: &str) -> String {
+    let expanded = naming
+        .replace("{name}", stem)
+        .replace("{原文件名}", stem);
+    let mut safe = sanitize_stem(&expanded);
+    for extension in [".jpg", ".jpeg", ".png"] {
+        if safe.to_ascii_lowercase().ends_with(extension) {
+            safe.truncate(safe.len() - extension.len());
+            break;
+        }
+    }
+    if safe.is_empty() {
+        format!("{stem}_HueCopy")
+    } else {
+        safe
+    }
+}
+
+fn unique_output_path(
+    output_dir: &Path,
+    source: &Path,
+    format: OutputFormat,
+    naming: &str,
+) -> PathBuf {
     let stem = source
         .file_stem()
         .and_then(|value| value.to_str())
         .filter(|value| !value.is_empty())
         .unwrap_or("photo");
-    let mut candidate = output_dir.join(format!("{stem}-colorby.jpg"));
+    let base = output_stem(naming, stem);
+    let extension = format.extension();
+    let mut candidate = output_dir.join(format!("{base}.{extension}"));
     let mut index = 2u32;
     while candidate.exists() {
-        candidate = output_dir.join(format!("{stem}-colorby-{index}.jpg"));
+        candidate = output_dir.join(format!("{base}-{index}.{extension}"));
         index += 1;
     }
     candidate
@@ -329,6 +467,10 @@ mod tests {
             lut: Some(identity_lut(size)),
             size,
             strength: 1.0,
+            format: OutputFormat::Jpeg,
+            quality: 92,
+            naming: default_naming(),
+            include_cube: false,
             adjustments: Adjustments::default(),
         }
     }
@@ -352,11 +494,17 @@ mod tests {
         let source = dir.join("shot.jpg");
         std::fs::write(&source, b"x").unwrap();
 
-        let first = unique_output_path(&dir, &source);
-        assert_eq!(first.file_name().unwrap(), "shot-colorby.jpg");
+        let first = unique_output_path(&dir, &source, OutputFormat::Jpeg, "{name}_HueCopy");
+        assert_eq!(first.file_name().unwrap(), "shot_HueCopy.jpg");
         std::fs::write(&first, b"x").unwrap();
-        let second = unique_output_path(&dir, &source);
-        assert_eq!(second.file_name().unwrap(), "shot-colorby-2.jpg");
+        let second = unique_output_path(&dir, &source, OutputFormat::Jpeg, "{name}_HueCopy");
+        assert_eq!(second.file_name().unwrap(), "shot_HueCopy-2.jpg");
+
+        let localized = unique_output_path(&dir, &source, OutputFormat::Png, "{原文件名}_HueCopy");
+        assert_eq!(localized.file_name().unwrap(), "shot_HueCopy.png");
+
+        let sanitized = unique_output_path(&dir, &source, OutputFormat::Jpeg, "坏/名字");
+        assert_eq!(sanitized.file_name().unwrap(), "坏名字.jpg");
 
         std::fs::remove_dir_all(dir).unwrap();
     }

@@ -337,7 +337,7 @@ export function buildDemoLut(size = 33): Uint8Array {
 export function cubeFromLut(lut: Uint8Array, size: number): string {
   const n = size;
   const lines: string[] = [
-    'TITLE "OpenColorby Demo Look"',
+    'TITLE "HueCopy Demo Look"',
     `LUT_3D_SIZE ${n}`,
     "DOMAIN_MIN 0.000000 0.000000 0.000000",
     "DOMAIN_MAX 1.000000 1.000000 1.000000",

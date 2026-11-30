@@ -1,0 +1,363 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HueCopy — 批量仿色与导出</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#FFB4A3',
+        'on-primary': '#630F00',
+        'primary-container': '#FF6B4A',
+        'on-primary-container': '#3D0600',
+        'secondary': '#4FDBCC',
+        'on-secondary': '#003732',
+        'secondary-container': '#005049',
+        'on-secondary-container': '#70F8E8',
+        'tertiary': '#F9BC45',
+        'on-tertiary': '#422D00',
+        'tertiary-container': '#5E4200',
+        'on-tertiary-container': '#FFDEA8',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'success': '#24BFB1',
+        'on-success': '#00201D',
+        'warning': '#F9BC45',
+        'on-warning': '#271900',
+        'background': '#101418',
+        'on-background': '#E1E2E9',
+        'surface': '#101418',
+        'surface-dim': '#0B0E13',
+        'surface-bright': '#32353A',
+        'surface-container-lowest': '#0B0E13',
+        'surface-container-low': '#16191F',
+        'surface-container': '#1D2025',
+        'surface-container-high': '#272A2F',
+        'surface-container-highest': '#32353A',
+        'on-surface': '#E1E2E9',
+        'on-surface-variant': '#A9ABB2',
+        'outline': '#75777D',
+        'outline-variant': '#2E323A',
+        'inverse-surface': '#E1E2E9',
+        'inverse-on-surface': '#191C21',
+        'inverse-primary': '#AE3115',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Afacad Flux"', 'sans-serif'],
+        'headline': ['"Afacad Flux"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@500;600;700&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="min-h-[1024px] flex flex-col bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Shared Desktop App Shell Header -->
+    <header class="h-14 px-gutter-lg bg-surface-container-low border-b border-outline-variant flex items-center justify-between shrink-0 z-20">
+      <div class="flex items-center gap-gutter-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAHLIjx8n2TMaTitmcO1tt4rQIkEQ3mNVyaoir-0c_sIGAIHsZmOT-Xle25O8VUdscOwPO-skTnVeU-U7gNTERGH0eEXHwtXnu8GRfvYyz_DjDho0Pye5_ZzovKLfxKC2k9CJ5LXSrAEJLmuMlvx8oBLETu7SxKQi2x8Cyqb6a2nujGumthKN1CXy_AUPM6ATkvwlhvPdDi8LS8ZpzcTz_Bi3U0lQ5NqSWku2zN3jPuhh7mSubpgA" alt="HueCopy Logo" class="w-9 h-9 rounded-md border border-outline-variant bg-surface-container object-cover p-0.5">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">HueCopy</span>
+          <span class="font-mono text-mono-sm text-on-surface-variant bg-surface-container px-gutter-sm py-0.5 rounded-full border border-outline-variant" data-design-text-token="mono-sm">Studio 2.4</span>
+        </div>
+      </div>
+
+      <!-- Workspace Navigation -->
+      <nav aria-label="主工作区">
+        <div role="tablist" class="inline-flex items-center gap-gutter-xs p-1 rounded bg-surface-container-lowest border border-outline-variant">
+          <a href="../color-match-studio/ColorMatchStudio.html" role="tab" aria-selected="false" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
+            <span data-design-text-token="label-lg">仿色工作台</span>
+          </a>
+          <a href="../preset-recipe-library/PresetRecipeLibrary.html" role="tab" aria-selected="false" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">collections_bookmark</span>
+            <span data-design-text-token="label-lg">预设配方库</span>
+          </a>
+          <a href="../batch-export-manager/BatchExportManager.html" role="tab" aria-selected="true" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high text-primary font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">dynamic_feed</span>
+            <span data-design-text-token="label-lg">批量导出</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Global Actions -->
+      <div class="flex items-center gap-gutter-sm">
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_photo_alternate</span>
+          <span data-design-text-token="label-lg">导入参考图</span>
+        </button>
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-xs rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">ios_share</span>
+          <span data-design-text-token="label-lg">导出成片</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Batch Queue + Export Settings -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_340px] min-h-0">
+
+      <!-- Left: Master Recipe Bar + Queue Grid -->
+      <main class="p-gutter-xl flex flex-col gap-gutter-xl bg-surface">
+        <!-- Master Reference Banner -->
+        <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-lg">
+          <div class="flex items-center gap-gutter-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrD1MLvHwEf0TlT4T6Az4aQHLEgYmhgRFCaHW-BCnk5OmHpxWOCHUaB9Efa88swfK-HcPfsQMRZgKo7V970vbyonCMhyP_XZMT504bBK4qjaURbrnxvVS4BUMYsdexdq_99DbBZMBbjB5uC_BYaT6H76RA_drJhDCmTPBy4pztoYFFhmnMA0Rdnqy4-_VzCSy_9bzuQRKc54m9Pxyb4aYCMiz-VGqz8R0svxM71DVgY0Vf7uMkIYeBfR4mk" alt="主参考图" class="w-16 h-12 rounded object-cover border border-outline-variant">
+            <div class="flex flex-col gap-0.5">
+              <div class="flex items-center gap-gutter-sm">
+                <h1 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">当前批量配方：王家卫暖青调</h1>
+                <span class="font-mono text-mono-sm text-secondary bg-secondary-container px-gutter-sm py-0.5 rounded-full" data-design-text-token="mono-sm">85% 强度</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">自动同步色温补偿与肤色保护，确保整组照片影调一致。</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+              <span data-design-text-token="label-lg">添加照片 (6)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Queue Progress Summary -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-gutter-md">
+            <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">待处理队列 (6 张)</span>
+            <span class="font-mono text-mono-sm text-success tabular-nums" data-design-text-token="mono-sm">4 张已完成 · 1 张渲染中 · 1 张等待</span>
+          </div>
+          <button type="button" class="font-label text-label-sm text-on-surface-variant hover:text-on-surface" data-design-text-token="label-sm">清空已完成</button>
+        </div>
+
+        <!-- Queue Items List -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+          <!-- Item 1: Done -->
+          <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex items-center gap-gutter-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCv65cnA632X6I6HgoIIy2qtrqKlK2tfNQTbXDgCxJJmcDP-v6qSQtzD9Ekk3hCZ49JtHBc4Ob1pxCdIa9OfyL3ttQYkE5NqQa17BCq1kFigqrPiXO1K61Ok4X1sMfOWopTTwB29gnBlrAm__FfAlDGdd1jyOFo98K8vbx2YSSsgeZcwOVN_bLDu9S2t1fKJihUs_m-10QoEtDjMPDNE-ashZdMnCwklWoQ4XNoiEMasHWHJSVhLv5nG7XNVtbT" alt="IMG_4821.CR3" class="w-20 h-16 rounded object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-md text-on-surface truncate" data-design-text-token="mono-md">IMG_4821.CR3</span>
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-success" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[14px]">check_circle</span>已完成
+                </span>
+              </div>
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">6000 × 4000 · 14.2 MB</span>
+            </div>
+          </div>
+
+          <!-- Item 2: Processing -->
+          <div class="rounded-md bg-surface-container border border-primary p-gutter-md flex items-center gap-gutter-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrD0KaL072ntK1VrMtkoEfY5UWFEUuWa3dRujhl06a8oqQz1RE7MDBHtm6cj7ieKKUDR5Y0dkB5gMo6eC9-TtZcbr7ICPzIhId5H0nWEKAO46_SA653Howe-sDtUhMI5cbrB0SUA7vgVq0HKBy2w95I0FfH-i8jWWArxUbwpriXWKxeRS3jJp_W6SfloXGbe4I2m2nC9HEtBCLd7j2zWmbajGXknLdkTwABQyP2V768uaco0ZyVKzsgSUQ" alt="DSC_0412.ARW" class="w-20 h-16 rounded object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-md text-on-surface truncate" data-design-text-token="mono-md">DSC_0412.ARW</span>
+                <span class="font-mono text-mono-sm text-primary tabular-nums" data-design-text-token="mono-sm">64%</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                <div class="h-full bg-primary-container rounded-full" style="width: 64%;"></div>
+              </div>
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">AI 色彩矩阵匹配中...</span>
+            </div>
+          </div>
+
+          <!-- Item 3: Done -->
+          <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex items-center gap-gutter-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBx1VLelmqe3EQQX2o4lHcei4Wz_rBbDq97Fv1DJvQIDNvIfdKQF12R0cGNpRBHJlySsmGESrAgYMOZkTiADoLO8l5jhW-5Kjfhir-XniEyCcpqPQGgpzm-JVGnyQPK7tz1QfBNOq3eSuOndm0lfGMqH911Mlu7B2ZaZ9XnRDBGg6Px7sZPcwEXA4VsSh2RX7WDnu-LTJOtWoe3Co-hdfVlmbuVxYHZLPChlG_gbbxiO4VZmjno1s6Q3g" alt="DSC_0419.ARW" class="w-20 h-16 rounded object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-md text-on-surface truncate" data-design-text-token="mono-md">DSC_0419.ARW</span>
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-success" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[14px]">check_circle</span>已完成
+                </span>
+              </div>
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">6000 × 4000 · 11.8 MB</span>
+            </div>
+          </div>
+
+          <!-- Item 4: Done -->
+          <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex items-center gap-gutter-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCGKQEMiW731yUVo7keYjo4oqxNPSUFBKcHU42P8gtVbf8L-hgWiYhjPLf3gjUFQG2ROibw2KeZxKmdkolUqFS5T4arFa3RyXTn2jo9CvRdljGjgbw7F7SOF5Xv9PslezMneJItUAK0i0t2-PTWVPnAtQkEiNT_rtsqclLHTgEyBrcYAV7zwZTH8CXMJWppJb2WvJu284Lir0YzAu_5QgLETnxErWIDPL5BqEyE8_vnawDlnvrXcoRdCam9BGBh" alt="R5_0094.CR3" class="w-20 h-16 rounded object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-md text-on-surface truncate" data-design-text-token="mono-md">R5_0094.CR3</span>
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-success" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[14px]">check_circle</span>已完成
+                </span>
+              </div>
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">8192 × 5464 · 22.4 MB</span>
+            </div>
+          </div>
+
+          <!-- Item 5: Done -->
+          <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex items-center gap-gutter-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrD1_QUtCDW4V1pfej9pUuhIoF8sNmSmlj6O73IXpb-Irk83Wez9mAznFHV77k4ht9fCrj3EKbZmuT37iA1pw56ly5m5itUyBHTzw8BMQnQREmGDjQLc7l7HxdbgC4VhUGF44CnwSoBi4ZRxO6rYAT-plOrNLjSrRyKuV1-D7q_hv-LI8b941jDLGJS6OG2PlIu_5FDJNVzqnh4r1HvpTucSWnevFWbLHKr61UYtQJbwE69rTU4LxJ52ZfZla6sB" alt="XT5_1102.RAF" class="w-20 h-16 rounded object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-md text-on-surface truncate" data-design-text-token="mono-md">XT5_1102.RAF</span>
+                <span class="inline-flex items-center gap-1 font-label text-label-sm text-success" data-design-text-token="label-sm">
+                  <span class="material-symbols-outlined text-[14px]">check_circle</span>已完成
+                </span>
+              </div>
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">7728 × 5152 · 18.6 MB</span>
+            </div>
+          </div>
+
+          <!-- Item 6: Queued -->
+          <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex items-center gap-gutter-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBxxDB_K5uBxXyL9xDqiE6pQh8ymBuuEpvCKHhfgIOezz6J-QOekUSYNnEWL3vOIdpQ7I3FyPJNX5Ffjo8J9R03zqGiuKR5pFg40jLB-BUsmOtaGo6u1eu2z1nXktU0LrI_sD8HRk8SQgVKDjQxL6FAWIE1RleVyZKygBol2sckoDcIOfWZePIKlUlY6LD0TlZCOPGlWP4eyRdfxqJBunw1NtBuAUMRWiEbJBL71deI4bPGErZkPr7Kg-UItQ" alt="XT5_1108.RAF" class="w-20 h-16 rounded object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-md text-on-surface truncate" data-design-text-token="mono-md">XT5_1108.RAF</span>
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">等待队列</span>
+              </div>
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">7728 × 5152 · 待渲染</span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right: Export Settings Inspector -->
+      <aside class="bg-surface-container-low border-l border-outline-variant p-gutter-lg flex flex-col gap-gutter-lg">
+        <h2 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">导出规格设置</h2>
+
+        <!-- Output Format -->
+        <div class="flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">输出文件格式</span>
+          <div id="formatGroup" class="grid grid-cols-3 gap-gutter-xs p-1 rounded bg-surface-container-lowest border border-outline-variant">
+            <button type="button" data-fmt="JPG" class="fmt-btn py-1.5 rounded-sm bg-surface-container-high text-primary font-mono text-mono-sm" data-design-text-token="mono-sm">JPG</button>
+            <button type="button" data-fmt="TIFF" class="fmt-btn py-1.5 rounded-sm text-on-surface-variant hover:text-on-surface font-mono text-mono-sm" data-design-text-token="mono-sm">TIFF 16b</button>
+            <button type="button" data-fmt="PNG" class="fmt-btn py-1.5 rounded-sm text-on-surface-variant hover:text-on-surface font-mono text-mono-sm" data-design-text-token="mono-sm">PNG</button>
+          </div>
+        </div>
+
+        <!-- Color Space & Quality -->
+        <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">色彩空间</span>
+            <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">Display P3</span>
+          </div>
+          <label class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">图像画质</span>
+              <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">95%</span>
+            </div>
+            <input type="range" min="50" max="100" value="95" class="w-full h-1.5 bg-surface-container-highest rounded-full appearance-none cursor-pointer accent-primary-container">
+          </label>
+        </div>
+
+        <!-- LUT Bundle & Naming -->
+        <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <label class="flex items-center justify-between cursor-pointer">
+            <span class="font-body text-body-sm text-on-surface" data-design-text-token="body-sm">随包附带 3D LUT (.cube)</span>
+            <input type="checkbox" checked class="rounded bg-surface-container-highest border-outline text-primary-container focus:ring-primary">
+          </label>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">文件命名规则</span>
+            <input type="text" value="{原文件名}_HueCopy" class="w-full px-gutter-md py-1.5 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:border-primary focus:ring-0">
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">输出目录</span>
+            <div class="px-gutter-md py-1.5 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface-variant truncate" data-design-text-token="mono-sm">~/Pictures/HueCopy_Exports</div>
+          </div>
+        </div>
+
+        <!-- Summary & Primary Export CTA -->
+        <div class="mt-auto pt-gutter-md border-t border-outline-variant flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">预计输出体积</span>
+            <span id="estSize" class="font-mono text-mono-md text-on-surface tabular-nums" data-design-text-token="mono-md">~86.4 MB</span>
+          </div>
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-xs rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">rocket_launch</span>
+            <span data-design-text-token="label-lg">开始批量导出 (6 张)</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const btns = document.querySelectorAll('.fmt-btn');
+      const est = document.getElementById('estSize');
+      const sizes = { JPG: '~86.4 MB', TIFF: '~412.0 MB', PNG: '~194.5 MB' };
+      btns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          btns.forEach(b => {
+            b.classList.remove('bg-surface-container-high', 'text-primary');
+            b.classList.add('text-on-surface-variant');
+          });
+          btn.classList.add('bg-surface-container-high', 'text-primary');
+          btn.classList.remove('text-on-surface-variant');
+          if (est) est.textContent = sizes[btn.dataset.fmt] || '~86.4 MB';
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

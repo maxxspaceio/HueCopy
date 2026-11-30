@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { GalleryPhoto } from "../lib/api";
-import { XIcon } from "./Icons";
+import MaterialIcon from "./MaterialIcon";
 
 interface GalleryModalProps {
   photos: GalleryPhoto[];
@@ -25,48 +25,49 @@ export default function GalleryModal({
 
   return (
     <div
-      className="gallery-modal"
+      className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="图库"
+      aria-label="项目图库"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="gallery-modal-head">
-        <div className="gallery-modal-title">
-          <span className="eyebrow">GALLERY</span>
-          <h2>图库 · {photos.length} 张</h2>
-        </div>
-        <button
-          type="button"
-          className="icon-button"
-          onClick={onClose}
-          aria-label="关闭图库"
-          title="关闭图库 (Esc)"
-        >
-          <XIcon size={18} />
-        </button>
-      </div>
-
-      <div className="gallery-grid">
-        {photos.map((photo) => (
+      <div className="modal">
+        <div className="modal-head">
+          <div>
+            <h2>项目图库 · {photos.length} 张</h2>
+            <span className="mono-sm muted">方向键切换 · Esc 关闭</span>
+          </div>
           <button
-            key={photo.path}
             type="button"
-            className={`gallery-card ${photo.path === activePath ? "is-active" : ""}`}
-            onClick={() => {
-              onSelect(photo);
-              onClose();
-            }}
-            title={photo.path}
+            className="icon-close"
+            onClick={onClose}
+            aria-label="关闭图库"
+            title="关闭图库 (Esc)"
           >
-            <span className="gallery-thumb">
-              <img src={photo.thumb} alt="" draggable={false} loading="lazy" />
-            </span>
-            <span className="gallery-name">{photo.name}</span>
+            <MaterialIcon name="close" size={18} />
           </button>
-        ))}
+        </div>
+        <div className="modal-body">
+          <div className="gallery-grid">
+            {photos.map((photo) => (
+              <button
+                key={photo.path}
+                type="button"
+                className={`gallery-item ${photo.path === activePath ? "is-active" : ""}`}
+                onClick={() => {
+                  onSelect(photo);
+                  onClose();
+                }}
+                title={photo.path}
+              >
+                <img src={photo.thumb} alt="" draggable={false} loading="lazy" />
+                <span className="gallery-name">{photo.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

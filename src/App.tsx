@@ -1,18 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import Header from "./components/Header";
-import Inspector from "./components/Inspector";
-import ReferencePanel from "./components/ReferencePanel";
-import StatusBar from "./components/StatusBar";
-import Viewer from "./components/Viewer";
-import Filmstrip from "./components/Filmstrip";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AppHeader from "./components/AppHeader";
 import GalleryModal from "./components/GalleryModal";
+import MaterialIcon from "./components/MaterialIcon";
+import SaveLookDialog from "./components/SaveLookDialog";
+import WindowResizers from "./components/WindowResizers";
 import type { ViewerHandle } from "./components/Viewer";
-import { AlertIcon, GridIcon, XIcon } from "./components/Icons";
+import type { NumericKey } from "./components/AdjustmentControls";
+import StudioWorkspace from "./features/studio/StudioWorkspace";
+import ColorWorkspace from "./features/color/ColorWorkspace";
+import LibraryWorkspace from "./features/library/LibraryWorkspace";
+import type { LibrarySelection } from "./features/library/LibraryWorkspace";
+import BatchWorkspace from "./features/batch/BatchWorkspace";
+import type { QueueStatus } from "./features/batch/BatchWorkspace";
 import {
   batchExport,
   cancelBatch,
   checkUpdate,
   decodeLut,
+  DEFAULT_ADJUSTMENTS,
   deleteLook,
   emptyAdjustments,
   encodeLut,
@@ -37,17 +42,15 @@ import {
   setLookAlbum,
   setLookCover,
   type Adjustments,
-} from "./lib/api";
-import type {
-  BatchExportResult,
-  BatchMode,
-  BatchProgress,
-  ExportPhotoResult,
-  GalleryPhoto,
-  GalleryProgress,
-  ImportedImage,
-  LookItem,
-  MatchResult,
+  type BatchExportResult,
+  type BatchMode,
+  type BatchProgress,
+  type ExportFormat,
+  type GalleryPhoto,
+  type GalleryProgress,
+  type ImportedImage,
+  type LookItem,
+  type MatchResult,
 } from "./lib/api";
 import { makeCoverDataUrl } from "./lib/cover";
 import {
@@ -63,10 +66,13 @@ import {
   ensureExtension,
   fileName,
   formatBytes,
-  formatMs,
   suggestCubePath,
   suggestJpegPath,
+  suggestPngPath,
 } from "./lib/format";
+import { identityLut } from "./lib/lut";
+import { BUILT_IN_PRESETS, type RecipePreset } from "./lib/presets";
+import type { Workspace } from "./lib/workspaces";
 
 type BusyKind =
   | "import"
@@ -77,22 +83,52 @@ type BusyKind =
   | "cube"
   | "look"
   | "batch"
-  | "benchmark"
   | "update"
   | null;
 
+interface EditorSnapshot {
+  adjustments: Adjustments;
+  strength: number;
+  lut: Uint8Array | null;
+  lutSize: number;
+  refStats: string | null;
+  activeLookId: string | null;
+  activePresetId: string | null;
+}
+
 const LUT_SIZE = 33;
+const MAX_HISTORY = 60;
+
+function neutralAdjustments(): Adjustments {
+  return emptyAdjustments();
+}
+
+function cloneAdjustments(adjustments: Adjustments): Adjustments {
+  return {
+    ...adjustments,
+    hsl: adjustments.hsl.map((row) => [...row] as [number, number, number]),
+    wheels: adjustments.wheels.map((row) => [...row] as [number, number, number]),
+    curves: adjustments.curves.map(
+      (row) => [...row] as [number, number, number, number, number],
+    ),
+  };
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
 
 export default function App() {
   const demo = !isTauri();
   const viewerRef = useRef<ViewerHandle | null>(null);
 
+  const [workspace, setWorkspace] = useState<Workspace>("studio");
   const [photo, setPhoto] = useState<ImportedImage | null>(null);
   const [reference, setReference] = useState<ImportedImage | null>(null);
   const [lut, setLut] = useState<Uint8Array | null>(null);
   const [lutSize, setLutSize] = useState(LUT_SIZE);
   const [strength, setStrength] = useState(0.75);
-  const [adjustments, setAdjustments] = useState<Adjustments>(emptyAdjustments);
+  const [adjustments, setAdjustments] = useState<Adjustments>(neutralAdjustments);
   const [compare, setCompare] = useState(false);
   const [split, setSplit] = useState(0.5);
   const [busy, setBusy] = useState<BusyKind>(null);
@@ -100,22 +136,58 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [importMs, setImportMs] = useState<number | null>(null);
   const [matchMs, setMatchMs] = useState<number | null>(null);
-  const [exportResult, setExportResult] = useState<ExportPhotoResult | null>(
-    null,
-  );
-  const [benchmarkFps, setBenchmarkFps] = useState<number | null>(null);
   const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryProgress, setGalleryProgress] = useState<GalleryProgress | null>(null);
   const [refStats, setRefStats] = useState<string | null>(null);
   const [looks, setLooks] = useState<LookItem[]>([]);
   const [activeLookId, setActiveLookId] = useState<string | null>(null);
-  const [batchMode, setBatchMode] = useState<BatchMode>("adaptive");
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [librarySelection, setLibrarySelection] = useState<LibrarySelection>({
+    kind: "preset",
+    id: BUILT_IN_PRESETS[0]?.id ?? "neon-night",
+  });
+  const [saveLookOpen, setSaveLookOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("jpg");
+  const [exportQuality, setExportQuality] = useState(92);
+  const [batchQueue, setBatchQueue] = useState<GalleryPhoto[]>([]);
   const [batchOutputDir, setBatchOutputDir] = useState<string | null>(null);
+  const [batchFormat, setBatchFormat] = useState<ExportFormat>("jpg");
+  const [batchQuality, setBatchQuality] = useState(92);
+  const [batchNaming, setBatchNaming] = useState("{name}_HueCopy");
+  const [batchIncludeCube, setBatchIncludeCube] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
   const [batchResult, setBatchResult] = useState<BatchExportResult | null>(null);
+  const [batchStatuses, setBatchStatuses] = useState<Record<string, QueueStatus>>({});
+  const [sample, setSample] = useState<ImageData | null>(null);
+  const [historyState, setHistoryState] = useState({ undo: false, redo: false });
+
+  const editorRef = useRef<EditorSnapshot>({
+    adjustments,
+    strength,
+    lut,
+    lutSize,
+    refStats,
+    activeLookId,
+    activePresetId,
+  });
+  const pastRef = useRef<EditorSnapshot[]>([]);
+  const futureRef = useRef<EditorSnapshot[]>([]);
+  const demoCancelRef = useRef(false);
+
+  editorRef.current = {
+    adjustments,
+    strength,
+    lut,
+    lutSize,
+    refStats,
+    activeLookId,
+    activePresetId,
+  };
 
   const activeLook = looks.find((look) => look.id === activeLookId) ?? null;
+  const activePreset =
+    BUILT_IN_PRESETS.find((preset) => preset.id === activePresetId) ?? null;
 
   const refreshLooks = useCallback(async () => {
     try {
@@ -137,7 +209,13 @@ export default function App() {
     const register = async () => {
       try {
         const unlistenGallery = await onGalleryProgress(setGalleryProgress);
-        const unlistenBatch = await onBatchProgress(setBatchProgress);
+        const unlistenBatch = await onBatchProgress((progress) => {
+          setBatchProgress(progress);
+          setBatchStatuses((current) => ({
+            ...current,
+            [progress.path]: { ok: progress.ok, error: progress.error },
+          }));
+        });
         if (disposed) {
           unlistenGallery();
           unlistenBatch();
@@ -145,7 +223,7 @@ export default function App() {
           unlisteners.push(unlistenGallery, unlistenBatch);
         }
       } catch {
-        // Event wiring is best-effort; commands still return their final results.
+        // Event wiring is best-effort; commands still return final results.
       }
     };
     void register();
@@ -155,13 +233,76 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const syncHistory = useCallback(() => {
+    setHistoryState({
+      undo: pastRef.current.length > 0,
+      redo: futureRef.current.length > 0,
+    });
+  }, []);
+
+  const captureSnapshot = useCallback((): EditorSnapshot => {
+    const current = editorRef.current;
+    return {
+      adjustments: cloneAdjustments(current.adjustments),
+      strength: current.strength,
+      lut: current.lut ? new Uint8Array(current.lut) : null,
+      lutSize: current.lutSize,
+      refStats: current.refStats,
+      activeLookId: current.activeLookId,
+      activePresetId: current.activePresetId,
+    };
+  }, []);
+
+  const beginHistory = useCallback(() => {
+    pastRef.current.push(captureSnapshot());
+    if (pastRef.current.length > MAX_HISTORY) pastRef.current.shift();
+    futureRef.current = [];
+    syncHistory();
+  }, [captureSnapshot, syncHistory]);
+
+  const restoreSnapshot = useCallback((snapshot: EditorSnapshot) => {
+    setAdjustments(cloneAdjustments(snapshot.adjustments));
+    setStrength(snapshot.strength);
+    setLut(snapshot.lut ? new Uint8Array(snapshot.lut) : null);
+    setLutSize(snapshot.lutSize);
+    setRefStats(snapshot.refStats);
+    setActiveLookId(snapshot.activeLookId);
+    setActivePresetId(snapshot.activePresetId);
+  }, []);
+
+  const clearHistory = useCallback(() => {
+    pastRef.current = [];
+    futureRef.current = [];
+    syncHistory();
+  }, [syncHistory]);
+
+  const undo = useCallback(() => {
+    const previous = pastRef.current.pop();
+    if (!previous) return;
+    futureRef.current.push(captureSnapshot());
+    restoreSnapshot(previous);
+    syncHistory();
+  }, [captureSnapshot, restoreSnapshot, syncHistory]);
+
+  const redo = useCallback(() => {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    pastRef.current.push(captureSnapshot());
+    restoreSnapshot(next);
+    syncHistory();
+  }, [captureSnapshot, restoreSnapshot, syncHistory]);
+
   const applyMatchResult = useCallback((result: MatchResult) => {
     setLut(decodeLut(result.lutB64));
     setLutSize(result.lutSize);
     setMatchMs(result.elapsedMs);
     setRefStats(result.refStats);
-    setExportResult(null);
-    setBenchmarkFps(null);
   }, []);
 
   const loadPhotoPreview = useCallback(
@@ -171,6 +312,10 @@ export default function App() {
         const imported = await importImage(path);
         setPhoto(imported);
         setImportMs(imported.elapsedMs);
+        setBatchResult(null);
+        setBatchProgress(null);
+        setBatchStatuses({});
+        clearHistory();
         if (stats) {
           setLut(null);
           setMatchMs(null);
@@ -180,12 +325,13 @@ export default function App() {
           setMatchMs(null);
           setRefStats(null);
           setCompare(false);
+          setActiveLookId(null);
         }
       } finally {
         setBusy(null);
       }
     },
-    [applyMatchResult],
+    [applyMatchResult, clearHistory],
   );
 
   const handleOpenPhoto = useCallback(async () => {
@@ -196,16 +342,16 @@ export default function App() {
         const target = await makeDemoTarget();
         setPhoto(target);
         setImportMs(target.elapsedMs);
-        if (!reference) {
-          setReference(await makeDemoReference());
-        }
+        if (!reference) setReference(await makeDemoReference());
         setGallery([]);
         setLut(null);
         setMatchMs(null);
         setRefStats(null);
         setActiveLookId(null);
-        setExportResult(null);
-        setBenchmarkFps(null);
+        setActivePresetId(null);
+        setCompare(false);
+        clearHistory();
+        setWorkspace("studio");
         return;
       }
 
@@ -221,6 +367,9 @@ export default function App() {
       setGalleryOpen(false);
       setBatchResult(null);
       setBatchProgress(null);
+      setBatchStatuses({});
+      clearHistory();
+      setWorkspace("studio");
       if (refStats) {
         setLut(null);
         setMatchMs(null);
@@ -229,16 +378,21 @@ export default function App() {
         setLut(null);
         setMatchMs(null);
         setCompare(false);
+        setActiveLookId(null);
       }
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setBusy(null);
     }
-  }, [applyMatchResult, demo, refStats, reference]);
+  }, [applyMatchResult, clearHistory, demo, refStats, reference]);
 
   const handleImportFolder = useCallback(async () => {
     setError(null);
+    if (demo) {
+      setToast("示例模式不支持文件夹导入，请在桌面应用中操作。");
+      return;
+    }
     const folder = await pickFolder("选择照片文件夹");
     if (!folder) return;
 
@@ -251,6 +405,7 @@ export default function App() {
         throw new Error("没有可用的照片，请检查文件夹中的 JPG / PNG / WebP。");
       }
       setGallery(result.photos);
+      setBatchQueue(result.photos);
       setGalleryOpen(false);
       if (result.failed > 0) {
         setToast(`已导入 ${result.photos.length} 张，${result.failed} 张读取失败`);
@@ -288,7 +443,7 @@ export default function App() {
         setMatchMs(null);
         setRefStats(null);
         setActiveLookId(null);
-        setExportResult(null);
+        setActivePresetId(null);
         setCompare(false);
         return;
       }
@@ -303,7 +458,7 @@ export default function App() {
       setMatchMs(null);
       setRefStats(null);
       setActiveLookId(null);
-      setExportResult(null);
+      setActivePresetId(null);
       setCompare(false);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -319,6 +474,7 @@ export default function App() {
     }
 
     setError(null);
+    beginHistory();
     setBusy("match");
     try {
       if (demo) {
@@ -332,20 +488,97 @@ export default function App() {
         applyMatchResult(result);
       }
       setActiveLookId(null);
-      setExportResult(null);
-      setBenchmarkFps(null);
+      setActivePresetId(null);
       setCompare(true);
       setSplit(0.5);
+      setWorkspace("studio");
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setBusy(null);
     }
-  }, [applyMatchResult, demo, photo, reference]);
+  }, [applyMatchResult, beginHistory, demo, photo, reference]);
+
+  const applyPresetState = useCallback(
+    (preset: RecipePreset) => {
+      if (!photo) {
+        setError("请先打开一张照片，再应用配方。");
+        return;
+      }
+      beginHistory();
+      setAdjustments(cloneAdjustments(preset.adjustments));
+      setStrength(preset.strength);
+      setLut(null);
+      setMatchMs(null);
+      setRefStats(null);
+      setActiveLookId(null);
+      setActivePresetId(preset.id);
+      setCompare(true);
+      setSplit(0.5);
+    },
+    [beginHistory, photo],
+  );
+
+  const handleApplyPreset = useCallback(
+    (preset: RecipePreset) => {
+      if (!photo) return;
+      applyPresetState(preset);
+      setWorkspace("studio");
+      setToast(`已应用配方：${preset.name}`);
+    },
+    [applyPresetState, photo],
+  );
+
+  const applyLookState = useCallback(
+    async (look: LookItem): Promise<boolean> => {
+      if (!photo) {
+        setError("请先打开一张照片，再应用 Look。");
+        return false;
+      }
+      setError(null);
+      if (demo) {
+        setError("示例模式无法读取本地 Look。");
+        return false;
+      }
+      beginHistory();
+      setBusy("match");
+      try {
+        const result = await matchWithStats(photo.path, look.refStats, LUT_SIZE);
+        applyMatchResult(result);
+        setStrength(look.strength);
+        setAdjustments(cloneAdjustments({ ...neutralAdjustments(), ...look.adjustments }));
+        setActiveLookId(look.id);
+        setActivePresetId(null);
+        setCompare(true);
+        setSplit(0.5);
+        return true;
+      } catch (cause) {
+        setError(errorMessage(cause));
+        return false;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [applyMatchResult, beginHistory, demo, photo],
+  );
+
+  const handleApplyLook = useCallback(
+    async (look: LookItem) => {
+      const ok = await applyLookState(look);
+      if (ok) {
+        setWorkspace("studio");
+        setToast(`已应用 Look：${look.name}`);
+      }
+    },
+    [applyLookState],
+  );
 
   const handleSaveLook = useCallback(
     async (name: string): Promise<boolean> => {
-      if (!isTauri()) return false;
+      if (demo) {
+        setToast("示例模式无法写入本地 Look 库。");
+        return false;
+      }
       if (!refStats || !reference) {
         setError("请先匹配色彩，再保存 Look。");
         return false;
@@ -365,6 +598,8 @@ export default function App() {
         });
         await refreshLooks();
         setActiveLookId(saved.id);
+        setActivePresetId(null);
+        setLibrarySelection({ kind: "look", id: saved.id });
         setToast(`已保存 Look：${saved.name}`);
         return true;
       } catch (cause) {
@@ -374,33 +609,7 @@ export default function App() {
         setBusy(null);
       }
     },
-    [adjustments, refStats, reference, refreshLooks, strength],
-  );
-
-  const handleApplyLook = useCallback(
-    async (look: LookItem) => {
-      if (!photo) {
-        setError("请先打开一张照片，再应用 Look。");
-        return;
-      }
-      setError(null);
-      setBusy("match");
-      try {
-        const result = await matchWithStats(photo.path, look.refStats, LUT_SIZE);
-        applyMatchResult(result);
-        setStrength(look.strength);
-        setAdjustments({ ...emptyAdjustments(), ...look.adjustments });
-        setActiveLookId(look.id);
-        setCompare(true);
-        setSplit(0.5);
-        setToast(`已应用 Look：${look.name}`);
-      } catch (cause) {
-        setError(errorMessage(cause));
-      } finally {
-        setBusy(null);
-      }
-    },
-    [applyMatchResult, photo],
+    [adjustments, demo, refStats, reference, refreshLooks, strength],
   );
 
   const handleUpdateLook = useCallback(
@@ -450,13 +659,16 @@ export default function App() {
       try {
         await deleteLook(look.id);
         if (activeLookId === look.id) setActiveLookId(null);
+        if (librarySelection?.kind === "look" && librarySelection.id === look.id) {
+          setLibrarySelection({ kind: "preset", id: BUILT_IN_PRESETS[0]?.id ?? "neon-night" });
+        }
         await refreshLooks();
         setToast(`已删除 Look：${look.name}`);
       } catch (cause) {
         setError(errorMessage(cause));
       }
     },
-    [activeLookId, refreshLooks],
+    [activeLookId, librarySelection, refreshLooks],
   );
 
   const handleCheckUpdate = useCallback(async () => {
@@ -468,9 +680,7 @@ export default function App() {
       if (!status.configured) {
         setToast("未配置更新源：在 update.json 中填写 manifestUrl");
       } else if (status.updateAvailable) {
-        setToast(
-          `发现新版本 ${status.latestVersion}（当前 ${status.currentVersion}）`,
-        );
+        setToast(`发现新版本 ${status.latestVersion}（当前 ${status.currentVersion}）`);
       } else {
         setToast(`已是最新版本 ${status.currentVersion}`);
       }
@@ -486,34 +696,105 @@ export default function App() {
     if (dir) setBatchOutputDir(dir);
   }, [batchOutputDir]);
 
-  const handleBatchExport = useCallback(async () => {
-    if (!isTauri()) return;
-    if (gallery.length === 0) {
-      setError("请先导入照片文件夹。");
-      return;
-    }
-    if (batchMode === "adaptive" && !refStats) {
-      setError("先匹配色彩或应用 Look，才能进行自适应批量。");
-      return;
-    }
-    if (batchMode === "fixed" && !lut) {
-      setError("先匹配色彩生成 LUT，才能进行固定批量。");
-      return;
-    }
+  const currentQueueEntry = useMemo((): GalleryPhoto | null => {
+    if (!photo) return null;
+    return (
+      gallery.find((entry) => entry.path === photo.path) ?? {
+        path: photo.path,
+        name: fileName(photo.path),
+        thumb: photo.preview,
+      }
+    );
+  }, [gallery, photo]);
 
+  const addQueueEntry = useCallback((entry: GalleryPhoto | null) => {
+    if (!entry) return;
+    setBatchQueue((current) =>
+      current.some((item) => item.path === entry.path) ? current : [...current, entry],
+    );
+  }, []);
+
+  const handleAddCurrentToQueue = useCallback(() => {
+    addQueueEntry(currentQueueEntry);
+  }, [addQueueEntry, currentQueueEntry]);
+
+  const handleAddAllToQueue = useCallback(() => {
+    setBatchQueue((current) => {
+      const known = new Set(current.map((entry) => entry.path));
+      return [...current, ...gallery.filter((entry) => !known.has(entry.path))];
+    });
+  }, [gallery]);
+
+  const handleBatchStart = useCallback(async () => {
+    if (batchQueue.length === 0) {
+      setError("请先导出一组照片。");
+      return;
+    }
     setError(null);
     setBatchProgress(null);
     setBatchResult(null);
+    setBatchStatuses({});
+    demoCancelRef.current = false;
+
+    const mode: BatchMode = refStats ? "adaptive" : "fixed";
+    const fixedLut = mode === "fixed" ? (lut ?? identityLut(lutSize)) : null;
+    const cube = mode === "fixed" && batchIncludeCube && Boolean(lut);
+
+    if (demo) {
+      setBusy("batch");
+      const total = batchQueue.length;
+      const started = performance.now();
+      let exported = 0;
+      let canceled = false;
+      for (let index = 0; index < batchQueue.length; index += 1) {
+        if (demoCancelRef.current) {
+          canceled = true;
+          break;
+        }
+        await delay(140);
+        const entry = batchQueue[index];
+        exported += 1;
+        setBatchStatuses((current) => ({
+          ...current,
+          [entry.path]: { ok: true, error: null },
+        }));
+        setBatchProgress({
+          done: index + 1,
+          total,
+          path: entry.path,
+          name: entry.name,
+          ok: true,
+          error: null,
+        });
+      }
+      setBatchResult({
+        exported,
+        failed: 0,
+        canceled,
+        outputDir: batchOutputDir ?? "浏览器下载 / HueCopy-output",
+        elapsedMs: Math.round(performance.now() - started),
+        errors: [],
+      });
+      setBusy(null);
+      setBatchProgress(null);
+      setToast(canceled ? `示例批量已取消：${exported} 张` : `示例批量完成：${exported} 张`);
+      return;
+    }
+
     setBusy("batch");
     try {
       const result = await batchExport({
-        photoPaths: gallery.map((item) => item.path),
+        photoPaths: batchQueue.map((entry) => entry.path),
         outputDir: batchOutputDir,
-        mode: batchMode,
-        refStats: batchMode === "adaptive" ? refStats : null,
-        lutB64: batchMode === "fixed" && lut ? encodeLut(lut) : null,
+        mode,
+        refStats: mode === "adaptive" ? refStats : null,
+        lutB64: mode === "fixed" && fixedLut ? encodeLut(fixedLut) : null,
         lutSize,
         strength,
+        format: batchFormat,
+        quality: batchQuality,
+        naming: batchNaming,
+        includeCube: cube,
         adjustments,
       });
       setBatchResult(result);
@@ -530,81 +811,113 @@ export default function App() {
       setBusy(null);
       setBatchProgress(null);
     }
-  }, [adjustments, batchMode, batchOutputDir, gallery, lut, lutSize, refStats, strength]);
+  }, [
+    adjustments,
+    batchFormat,
+    batchIncludeCube,
+    batchNaming,
+    batchOutputDir,
+    batchQuality,
+    batchQueue,
+    lut,
+    lutSize,
+    refStats,
+    strength,
+  ]);
 
   const handleCancelBatch = useCallback(async () => {
+    demoCancelRef.current = true;
+    if (demo) return;
     try {
       await cancelBatch();
     } catch (cause) {
       setError(errorMessage(cause));
     }
-  }, []);
+  }, [demo]);
 
   const handleExport = useCallback(async () => {
-    if (!photo || !lut) {
-      setError("请先生成自适应 Look，再导出成片。");
+    if (!photo) {
+      setError("请先打开一张照片。");
       return;
     }
 
     setError(null);
+    const mime = exportFormat === "png" ? "image/png" : "image/jpeg";
     try {
       if (demo) {
         setBusy("export");
-        const started = performance.now();
-        const blob = await viewerRef.current?.toBlob("image/jpeg", 0.92);
+        const blob = await viewerRef.current?.toBlob(
+          mime,
+          exportFormat === "png" ? undefined : exportQuality / 100,
+        );
         if (!blob) throw new Error("预览尚未就绪，无法导出。");
-        downloadBlob(blob, "opencolorby-demo.jpg");
-        setExportResult({
-          outputPath: "浏览器下载 / opencolorby-demo.jpg",
-          width: photo.width,
-          height: photo.height,
-          bytes: blob.size,
-          elapsedMs: Math.round(performance.now() - started),
-        });
-        setToast("示例成片已下载。");
+        const name = `huecopy-demo.${exportFormat === "png" ? "png" : "jpg"}`;
+        downloadBlob(blob, name);
+        setToast(`示例成片已下载：${name}`);
         return;
       }
 
+      const defaultPath =
+        exportFormat === "png" ? suggestPngPath(photo.path) : suggestJpegPath(photo.path);
       const outputPath = await pickSavePath(
-        suggestJpegPath(photo.path),
-        "JPEG 图片",
-        "jpg",
+        defaultPath,
+        exportFormat === "png" ? "PNG 图片" : "JPEG 图片",
+        exportFormat === "png" ? "png" : "jpg",
       );
       if (!outputPath) return;
 
+      const finalPath = ensureExtension(
+        outputPath,
+        exportFormat === "png" ? ".png" : ".jpg",
+      );
+      const activeLut = lut ?? identityLut(lutSize);
       setBusy("export");
       const result = await exportPhoto({
         photoPath: photo.path,
-        outputPath: ensureExtension(outputPath, ".jpg"),
-        lutB64: encodeLut(lut),
+        outputPath: finalPath,
+        lutB64: encodeLut(activeLut),
         lutSize,
         strength,
+        quality: exportFormat === "png" ? undefined : exportQuality,
         adjustments,
       });
-      setExportResult(result);
-      setToast(`已导出：${fileName(result.outputPath)}`);
+      setToast(
+        `已导出：${fileName(result.outputPath)} · ${formatBytes(result.bytes)}`,
+      );
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setBusy(null);
     }
-  }, [adjustments, demo, lut, lutSize, photo, strength]);
+  }, [
+    adjustments,
+    demo,
+    exportFormat,
+    exportQuality,
+    lut,
+    lutSize,
+    photo,
+    strength,
+  ]);
 
   const handleImportCube = useCallback(async () => {
-    if (demo) return;
+    if (demo) {
+      setToast("示例模式不支持导入 .cube，请在桌面应用中操作。");
+      return;
+    }
     setError(null);
     const path = await pickCubePath();
     if (!path) return;
     setBusy("cube");
     try {
       const result = await importCube(path);
+      beginHistory();
       setLut(decodeLut(result.lutB64));
       setLutSize(result.lutSize);
       setMatchMs(result.elapsedMs);
       setRefStats(null);
       setActiveLookId(null);
-      setExportResult(null);
-      setBenchmarkFps(null);
+      setActivePresetId(null);
       setCompare(true);
       setToast(`已导入 LUT：${fileName(path)} · ${result.lutSize}³`);
     } catch (cause) {
@@ -612,11 +925,11 @@ export default function App() {
     } finally {
       setBusy(null);
     }
-  }, [demo]);
+  }, [beginHistory, demo]);
 
   const handleExportCube = useCallback(async () => {
     if (!lut) {
-      setError("请先生成自适应 Look。");
+      setError("请先生成或导入 LUT。");
       return;
     }
 
@@ -624,13 +937,12 @@ export default function App() {
     try {
       if (demo) {
         setBusy("cube");
-        const contents = cubeFromLut(lut, lutSize);
-        downloadText(contents, "opencolorby-look.cube");
+        downloadText(cubeFromLut(lut, lutSize), "huecopy-look.cube");
         setToast("示例 .cube 已下载。");
         return;
       }
 
-      const basePath = photo?.path ?? "opencolorby-look.jpg";
+      const basePath = photo?.path ?? "huecopy-look.jpg";
       const outputPath = await pickSavePath(
         suggestCubePath(basePath),
         "3D LUT",
@@ -655,32 +967,119 @@ export default function App() {
     }
   }, [demo, lut, lutSize, photo]);
 
-  const handleBenchmark = useCallback(async () => {
-    if (!photo) {
-      setError("请先打开一张照片。");
-      return;
-    }
-
-    setError(null);
-    setBusy("benchmark");
-    try {
-      const fps = (await viewerRef.current?.benchmark(120)) ?? 0;
-      setBenchmarkFps(fps);
-      if (fps <= 0) {
-        setError("预览尚未就绪，无法运行基准。");
+  const handleSendToBatch = useCallback(
+    async (selection: Exclude<LibrarySelection, null>) => {
+      if (!photo) {
+        setError("请先打开一张照片。");
+        return;
       }
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(null);
-    }
-  }, [photo]);
+      if (selection.kind === "preset") {
+        const preset = BUILT_IN_PRESETS.find((item) => item.id === selection.id);
+        if (!preset) return;
+        applyPresetState(preset);
+      } else {
+        const look = looks.find((item) => item.id === selection.id);
+        if (!look) return;
+        const ok = await applyLookState(look);
+        if (!ok) return;
+      }
+      addQueueEntry(currentQueueEntry);
+      setWorkspace("batch");
+      setToast("配方已送入批量队列。");
+    },
+    [addQueueEntry, applyLookState, applyPresetState, currentQueueEntry, looks, photo],
+  );
+
+  const handleDownloadCube = useCallback(
+    (selection: Exclude<LibrarySelection, null>) => {
+      if (selection.kind === "preset") {
+        setToast("内置配方由调色参数组成，不含 LUT；匹配参考图后可导出 .cube。");
+        return;
+      }
+      if (activeLookId !== selection.id || !lut) {
+        setToast("请先应用该 Look 并等待匹配完成，再导出 .cube。");
+        return;
+      }
+      void handleExportCube();
+    },
+    [activeLookId, handleExportCube, lut],
+  );
+
+  const handleAdjust = useCallback((key: NumericKey, value: number) => {
+    setAdjustments((current) => ({ ...current, [key]: value }));
+    setActiveLookId(null);
+    setActivePresetId(null);
+  }, []);
+
+  const handleHslChange = useCallback((band: number, channel: number, value: number) => {
+    setAdjustments((current) => {
+      const hsl = current.hsl.map((row) => [...row] as [number, number, number]);
+      hsl[band][channel] = value;
+      return { ...current, hsl };
+    });
+    setActiveLookId(null);
+    setActivePresetId(null);
+  }, []);
+
+  const handleWheelChange = useCallback(
+    (index: number, value: [number, number, number]) => {
+      setAdjustments((current) => {
+        const wheels = current.wheels.map(
+          (row) => [...row] as [number, number, number],
+        );
+        wheels[index] = value;
+        return { ...current, wheels };
+      });
+      setActiveLookId(null);
+      setActivePresetId(null);
+    },
+    [],
+  );
+
+  const handleCurvesChange = useCallback((curves: number[][]) => {
+    setAdjustments((current) => ({
+      ...current,
+      curves: curves.map(
+        (row) => [...row] as [number, number, number, number, number],
+      ),
+    }));
+    setActiveLookId(null);
+    setActivePresetId(null);
+  }, []);
+
+  const handleStrengthChange = useCallback((value: number) => {
+    setStrength(value);
+    setActiveLookId(null);
+    setActivePresetId(null);
+  }, []);
+
+  const handleResetAdjustments = useCallback(() => {
+    beginHistory();
+    setAdjustments(neutralAdjustments());
+    setStrength(0.75);
+    setActiveLookId(null);
+    setActivePresetId(null);
+  }, [beginHistory]);
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 4200);
+    const timer = window.setTimeout(() => {
+      const next = viewerRef.current?.samplePixels(180, true) ?? null;
+      if (next) setSample(next);
+    }, 180);
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [adjustments, lut, photo, split, strength, workspace]);
+
+  useEffect(() => {
+    if (!photo) {
+      setSample(null);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const next = viewerRef.current?.samplePixels(180, true) ?? null;
+      if (next) setSample(next);
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [photo, workspace]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -693,25 +1092,46 @@ export default function App() {
       ) {
         return;
       }
+
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+
+      if (event.key === "Escape" && workspace === "color") {
+        event.preventDefault();
+        setWorkspace("studio");
+        return;
+      }
+
       if (busy !== null) return;
 
-      if (event.code === "Space" && photo) {
+      if (event.code === "Space" && photo && !galleryOpen) {
         event.preventDefault();
         setCompare((value) => !value);
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
-        event.preventDefault();
-        if (event.shiftKey) {
-          if (!demo) void handleImportFolder();
-        } else {
-          void handleOpenPhoto();
-        }
+      if (event.key.toLowerCase() === "c" && photo && !modifier && !event.altKey) {
+        setWorkspace("color");
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      if (modifier && event.key.toLowerCase() === "o") {
         event.preventDefault();
-        if (refStats && reference) void handleSaveLook("");
+        if (event.shiftKey) void handleImportFolder();
+        else void handleOpenPhoto();
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "e") {
+      if (modifier && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (activeLook) setSaveLookOpen(true);
+        else if (refStats && reference) setSaveLookOpen(true);
+      }
+      if (modifier && event.key.toLowerCase() === "e") {
         event.preventDefault();
         void handleExport();
       }
@@ -730,23 +1150,24 @@ export default function App() {
       }
       if (
         event.key.toLowerCase() === "g" &&
-        !event.ctrlKey &&
-        !event.metaKey &&
+        !modifier &&
         !event.altKey &&
         gallery.length > 0
       ) {
         setGalleryOpen(true);
       }
-      if (event.key.toLowerCase() === "m" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.key.toLowerCase() === "m" && !modifier && !event.altKey) {
         if (photo && reference) void handleMatch();
       }
-      if (event.key.toLowerCase() === "a" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.key.toLowerCase() === "a" && !modifier && !event.altKey) {
         if (photo && activeLook) void handleApplyLook(activeLook);
       }
       if (event.key === "[") {
+        beginHistory();
         setStrength((value) => Math.max(0, Number((value - 0.05).toFixed(2))));
       }
       if (event.key === "]") {
+        beginHistory();
         setStrength((value) => Math.min(1, Number((value + 0.05).toFixed(2))));
       }
     };
@@ -755,8 +1176,8 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     activeLook,
+    beginHistory,
     busy,
-    demo,
     gallery,
     galleryOpen,
     handleApplyLook,
@@ -764,11 +1185,13 @@ export default function App() {
     handleImportFolder,
     handleMatch,
     handleOpenPhoto,
-    handleSaveLook,
     handleSelectGalleryPhoto,
     photo,
     refStats,
     reference,
+    redo,
+    undo,
+    workspace,
   ]);
 
   const busyLabel =
@@ -787,166 +1210,211 @@ export default function App() {
                 : busy === "look"
                   ? "正在保存 Look…"
                   : busy === "batch"
-                    ? `正在批量导出… ${batchProgress?.done ?? 0}/${batchProgress?.total ?? gallery.length}`
-                    : busy === "benchmark"
-                      ? "正在测量 120 帧预览…"
-                      : null;
+                    ? `正在批量导出… ${batchProgress?.done ?? 0}/${batchProgress?.total ?? batchQueue.length}`
+                    : null;
+  const viewerBusyLabel =
+    busy === "batch" || busy === "look" || busy === "update" ? null : busyLabel;
 
-  const canMatch = Boolean(photo && reference);
-  const canExport = Boolean(photo && lut);
+  const adjustmentsDirty = useMemo(
+    () => JSON.stringify(adjustments) !== JSON.stringify(DEFAULT_ADJUSTMENTS),
+    [adjustments],
+  );
+  const recipeMode: BatchMode = refStats ? "adaptive" : "fixed";
+  const recipeName =
+    activePreset?.name ??
+    activeLook?.name ??
+    (lut && refStats
+      ? "参考图匹配"
+      : lut
+        ? "导入 LUT"
+        : adjustmentsDirty
+          ? "当前调色配方"
+          : "原始成片");
+  const recipeCover =
+    activeLook?.cover ??
+    reference?.preview ??
+    activePreset?.cover ??
+    photo?.preview ??
+    null;
   const canSaveLook = !demo && Boolean(refStats && reference);
-  const viewerBusyLabel = busy === "batch" || busy === "look" ? null : busyLabel;
+  const canExport = Boolean(photo);
+  const busyBool = busy !== null;
 
   return (
-    <div className="app">
-      <Header
+    <div className={`app-shell ${demo ? "" : "is-tauri"}`}>
+      <AppHeader
+        workspace={workspace}
+        onWorkspaceChange={setWorkspace}
+        busy={busyBool}
+        canExport={canExport}
+        canSaveLook={canSaveLook}
+        hasGallery={gallery.length > 0}
+        showExport={workspace !== "studio"}
+        onImportReference={() => void handlePickReference()}
+        onExport={() => void handleExport()}
         onOpenPhoto={() => void handleOpenPhoto()}
         onImportFolder={() => void handleImportFolder()}
-        onPickReference={() => void handlePickReference()}
-        onMatch={() => void handleMatch()}
-        canMatch={canMatch}
-        busy={busy}
-        demo={demo}
+        onOpenGallery={() => setGalleryOpen(true)}
+        onSaveLook={() => setSaveLookOpen(true)}
+        onCheckUpdate={() => void handleCheckUpdate()}
+        onAbout={() =>
+          setToast("HueCopy 2.4.0 · MaxxSpace · 照片仅在本机处理，不上传云端。")
+        }
       />
 
-      <main className="workspace">
-        <ReferencePanel
-          reference={reference}
-          match={
-            lut && matchMs !== null
-              ? { lutSize, elapsedMs: matchMs }
-              : null
-          }
-          onPick={() => void handlePickReference()}
-          busy={busy}
-        />
-
-        <section className="stage-column">
-          <div className="stage-head">
-            <div className="stage-title">
-              <span className="eyebrow">PREVIEW</span>
-              <h1 title={photo?.path}>
-                {photo ? fileName(photo.path) : "未打开照片"}
-              </h1>
-            </div>
-            <div className="stage-head-right">
-              {gallery.length > 1 && (
-                <span className="stage-metric">←/→ 切图</span>
-              )}
-              {importMs !== null && (
-                <span className="stage-metric">导入 {formatMs(importMs)}</span>
-              )}
-              {gallery.length > 0 && (
-                <button
-                  type="button"
-                  className="stage-action"
-                  onClick={() => setGalleryOpen(true)}
-                  title="打开图库 (G)"
-                >
-                  <GridIcon size={13} />
-                  图库 {gallery.length}
-                </button>
-              )}
-              <span className={`chip ${lut ? "chip-accent" : ""}`}>
-                {lut
-                  ? activeLook
-                    ? `LOOK · ${lutSize}³`
-                    : `自适应 LOOK · ${lutSize}³`
-                  : "原始图像"}
-              </span>
-            </div>
-          </div>
-
-          <Viewer
-            ref={viewerRef}
-            image={photo}
+      <main className="workspace-body">
+        {workspace === "studio" && (
+          <StudioWorkspace
+            demo={demo}
+            photo={photo}
+            reference={reference}
+            gallery={gallery}
             lut={lut}
             lutSize={lutSize}
             strength={strength}
             adjustments={adjustments}
             compare={compare}
             split={split}
+            busy={busyBool}
+            busyLabel={viewerBusyLabel}
+            exportFormat={exportFormat}
+            exportQuality={exportQuality}
+            sample={sample}
+            matchMs={matchMs}
+            importMs={importMs}
+            canUndo={historyState.undo}
+            canRedo={historyState.redo}
+            canSaveLook={canSaveLook}
+            activeLook={activeLook}
+            activePreset={activePreset}
+            presetList={BUILT_IN_PRESETS}
+            viewerRef={viewerRef}
+            onUndo={undo}
+            onRedo={redo}
+            onCompareChange={setCompare}
+            onSplitChange={setSplit}
+            onOpenPhoto={() => void handleOpenPhoto()}
+            onOpenGallery={() => setGalleryOpen(true)}
+            onSelectPhoto={(entry) => void handleSelectGalleryPhoto(entry)}
+            onPickReference={() => void handlePickReference()}
+            onMatch={() => void handleMatch()}
+            onApplyPreset={handleApplyPreset}
+            onOpenColor={() => setWorkspace("color")}
+            onStrengthChange={handleStrengthChange}
+            onBegin={beginHistory}
+            onAdjust={handleAdjust}
+            onResetAdjustments={handleResetAdjustments}
+            onSaveLook={() => setSaveLookOpen(true)}
+            onExport={() => void handleExport()}
+            onExportCube={() => void handleExportCube()}
+            onImportCube={() => void handleImportCube()}
+            onExportFormatChange={setExportFormat}
+            onExportQualityChange={setExportQuality}
+            onNavigateLibrary={() => setWorkspace("library")}
+            onFitScale={() => undefined}
+            onError={setError}
+          />
+        )}
+
+        {workspace === "color" && (
+          <ColorWorkspace
+            demo={demo}
+            photo={photo}
+            lut={lut}
+            lutSize={lutSize}
+            strength={strength}
+            adjustments={adjustments}
+            compare={compare}
+            split={split}
+            sample={sample}
+            busyLabel={viewerBusyLabel}
+            viewerRef={viewerRef}
+            onBack={() => setWorkspace("studio")}
+            onReset={handleResetAdjustments}
+            onCompareChange={setCompare}
             onSplitChange={setSplit}
             onOpenPhoto={() => void handleOpenPhoto()}
             onError={setError}
-            busyLabel={viewerBusyLabel}
+            onBegin={beginHistory}
+            onAdjust={handleAdjust}
+            onHslChange={handleHslChange}
+            onWheelChange={handleWheelChange}
+            onCurvesChange={handleCurvesChange}
+            onApply={() => {
+              setWorkspace("studio");
+              setToast("调色已应用。");
+            }}
+          />
+        )}
+
+        {workspace === "library" && (
+          <LibraryWorkspace
+            presets={BUILT_IN_PRESETS}
+            looks={looks}
+            selection={librarySelection}
+            photo={photo}
+            gallery={gallery}
             demo={demo}
+            busy={busyBool}
+            activePresetId={activePresetId}
+            activeLookId={activeLookId}
+            onSelect={setLibrarySelection}
+            onApplyPreset={handleApplyPreset}
+            onApplyLook={(look) => void handleApplyLook(look)}
+            onImportCube={() => void handleImportCube()}
+            onSendToBatch={(selection) => void handleSendToBatch(selection)}
+            onDownloadCube={handleDownloadCube}
+            onUpdateLook={handleUpdateLook}
+            onUsePhotoCover={handleUsePhotoCover}
+            onDeleteLook={handleDeleteLook}
+            onOpenPhoto={() => void handleOpenPhoto()}
           />
+        )}
 
-          <Filmstrip
-            photos={gallery}
-            activePath={photo?.path ?? null}
-            disabled={busy !== null}
-            onSelect={(entry) => void handleSelectGalleryPhoto(entry)}
+        {workspace === "batch" && (
+          <BatchWorkspace
+            photo={photo}
+            gallery={gallery}
+            queue={batchQueue}
+            recipeName={recipeName}
+            recipeCover={recipeCover}
+            recipeMode={recipeMode}
+            strength={strength}
+            lutSize={lutSize}
+            hasLut={Boolean(lut)}
+            hasReferenceStats={Boolean(refStats)}
+            format={batchFormat}
+            quality={batchQuality}
+            naming={batchNaming}
+            includeCube={batchIncludeCube}
+            outputDir={batchOutputDir}
+            busy={busy === "batch"}
+            progress={batchProgress}
+            result={batchResult}
+            statuses={batchStatuses}
+            onAddCurrent={handleAddCurrentToQueue}
+            onAddAll={handleAddAllToQueue}
+            onImportFolder={() => void handleImportFolder()}
+            onRemove={(path) =>
+              setBatchQueue((current) => current.filter((entry) => entry.path !== path))
+            }
+            onClear={() => {
+              setBatchQueue([]);
+              setBatchStatuses({});
+              setBatchResult(null);
+              setBatchProgress(null);
+            }}
+            onFormatChange={setBatchFormat}
+            onQualityChange={setBatchQuality}
+            onNamingChange={setBatchNaming}
+            onIncludeCubeChange={setBatchIncludeCube}
+            onPickOutput={() => void handlePickBatchOutput()}
+            onStart={() => void handleBatchStart()}
+            onCancel={() => void handleCancelBatch()}
+            onOpenPhoto={() => setWorkspace("studio")}
           />
-        </section>
-
-        <Inspector
-          strength={strength}
-          onStrengthChange={setStrength}
-          adjustments={adjustments}
-          onAdjustmentChange={(key, value) =>
-            setAdjustments((current) => ({ ...current, [key]: value }))
-          }
-          onHslChange={(band, channel, value) =>
-            setAdjustments((current) => {
-              const hsl = current.hsl.map(
-                (row) => [...row] as [number, number, number],
-              );
-              hsl[band][channel] = value;
-              return { ...current, hsl };
-            })
-          }
-          onResetAdjustments={() => setAdjustments(emptyAdjustments())}
-          compare={compare}
-          onCompareChange={setCompare}
-          hasLut={Boolean(lut)}
-          hasPhoto={Boolean(photo)}
-          lutSize={lutSize}
-          canExport={canExport}
-          onExport={() => void handleExport()}
-          onExportCube={() => void handleExportCube()}
-          onImportCube={() => void handleImportCube()}
-          onBenchmark={() => void handleBenchmark()}
-          busy={busy}
-          matchMs={matchMs}
-          exportResult={exportResult}
-          benchmarkFps={benchmarkFps}
-          demo={demo}
-          photosCount={gallery.length}
-          looks={looks}
-          activeLookId={activeLook?.id ?? null}
-          canSaveLook={canSaveLook}
-          onSaveLook={handleSaveLook}
-          onApplyLook={(look) => void handleApplyLook(look)}
-          onUpdateLook={(look, name, album, clearCover) =>
-            void handleUpdateLook(look, name, album, clearCover)
-          }
-          onUsePhotoCover={(look) => void handleUsePhotoCover(look)}
-          onDeleteLook={(look) => void handleDeleteLook(look)}
-          batchMode={batchMode}
-          onBatchModeChange={setBatchMode}
-          canBatchAdaptive={Boolean(refStats)}
-          batchOutputDir={batchOutputDir}
-          onPickBatchOutput={() => void handlePickBatchOutput()}
-          onBatchExport={() => void handleBatchExport()}
-          onCancelBatch={() => void handleCancelBatch()}
-          batchProgress={batchProgress}
-          batchResult={batchResult}
-        />
+        )}
       </main>
-
-      <StatusBar
-        photo={photo}
-        reference={reference}
-        strength={strength}
-        lutSize={lutSize}
-        hasLut={Boolean(lut)}
-        photoCount={gallery.length}
-        demo={demo}
-        updateBusy={busy === "update"}
-        onCheckUpdate={() => void handleCheckUpdate()}
-      />
 
       {galleryOpen && (
         <GalleryModal
@@ -957,12 +1425,19 @@ export default function App() {
         />
       )}
 
+      <SaveLookDialog
+        open={saveLookOpen}
+        initialName={activeLook?.name ?? "我的 Look"}
+        onClose={() => setSaveLookOpen(false)}
+        onSubmit={handleSaveLook}
+      />
+
       {(error || toast) && (
         <div className="toast-layer">
           {error && (
             <div className="toast toast-error" role="alert">
               <span className="toast-icon">
-                <AlertIcon size={16} />
+                <MaterialIcon name="error" size={16} />
               </span>
               <span className="toast-message">{error}</span>
               <button
@@ -971,18 +1446,20 @@ export default function App() {
                 onClick={() => setError(null)}
                 aria-label="关闭错误提示"
               >
-                <XIcon size={15} />
+                <MaterialIcon name="close" size={15} />
               </button>
             </div>
           )}
           {toast && (
-            <div className="toast toast-success" role="status">
+            <div className="toast" role="status">
               <span className="toast-dot" />
               <span className="toast-message">{toast}</span>
             </div>
           )}
         </div>
       )}
+
+      {!demo && <WindowResizers />}
     </div>
   );
 }

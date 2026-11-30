@@ -1,0 +1,418 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HueCopy — 色轮与曲线精修</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#FFB4A3',
+        'on-primary': '#630F00',
+        'primary-container': '#FF6B4A',
+        'on-primary-container': '#3D0600',
+        'secondary': '#4FDBCC',
+        'on-secondary': '#003732',
+        'secondary-container': '#005049',
+        'on-secondary-container': '#70F8E8',
+        'tertiary': '#F9BC45',
+        'on-tertiary': '#422D00',
+        'tertiary-container': '#5E4200',
+        'on-tertiary-container': '#FFDEA8',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'success': '#24BFB1',
+        'on-success': '#00201D',
+        'warning': '#F9BC45',
+        'on-warning': '#271900',
+        'background': '#101418',
+        'on-background': '#E1E2E9',
+        'surface': '#101418',
+        'surface-dim': '#0B0E13',
+        'surface-bright': '#32353A',
+        'surface-container-lowest': '#0B0E13',
+        'surface-container-low': '#16191F',
+        'surface-container': '#1D2025',
+        'surface-container-high': '#272A2F',
+        'surface-container-highest': '#32353A',
+        'on-surface': '#E1E2E9',
+        'on-surface-variant': '#A9ABB2',
+        'outline': '#75777D',
+        'outline-variant': '#2E323A',
+        'inverse-surface': '#E1E2E9',
+        'inverse-on-surface': '#191C21',
+        'inverse-primary': '#AE3115',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Afacad Flux"', 'sans-serif'],
+        'headline': ['"Afacad Flux"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@500;600;700&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="min-h-[1024px] flex flex-col bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Shared Desktop App Shell Header -->
+    <header class="h-14 px-gutter-lg bg-surface-container-low border-b border-outline-variant flex items-center justify-between shrink-0 z-20">
+      <div class="flex items-center gap-gutter-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAHLIjx8n2TMaTitmcO1tt4rQIkEQ3mNVyaoir-0c_sIGAIHsZmOT-Xle25O8VUdscOwPO-skTnVeU-U7gNTERGH0eEXHwtXnu8GRfvYyz_DjDho0Pye5_ZzovKLfxKC2k9CJ5LXSrAEJLmuMlvx8oBLETu7SxKQi2x8Cyqb6a2nujGumthKN1CXy_AUPM6ATkvwlhvPdDi8LS8ZpzcTz_Bi3U0lQ5NqSWku2zN3jPuhh7mSubpgA" alt="HueCopy Logo" class="w-9 h-9 rounded-md border border-outline-variant bg-surface-container object-cover p-0.5">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">HueCopy</span>
+          <span class="font-mono text-mono-sm text-on-surface-variant bg-surface-container px-gutter-sm py-0.5 rounded-full border border-outline-variant" data-design-text-token="mono-sm">Studio 2.4</span>
+        </div>
+      </div>
+
+      <!-- Workspace Navigation -->
+      <nav aria-label="主工作区">
+        <div role="tablist" class="inline-flex items-center gap-gutter-xs p-1 rounded bg-surface-container-lowest border border-outline-variant">
+          <a href="../color-match-studio/ColorMatchStudio.html" role="tab" aria-selected="true" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high text-primary font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
+            <span data-design-text-token="label-lg">仿色工作台</span>
+          </a>
+          <a href="../preset-recipe-library/PresetRecipeLibrary.html" role="tab" aria-selected="false" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">collections_bookmark</span>
+            <span data-design-text-token="label-lg">预设配方库</span>
+          </a>
+          <a href="../batch-export-manager/BatchExportManager.html" role="tab" aria-selected="false" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">dynamic_feed</span>
+            <span data-design-text-token="label-lg">批量导出</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Global Actions -->
+      <div class="flex items-center gap-gutter-sm">
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_photo_alternate</span>
+          <span data-design-text-token="label-lg">导入参考图</span>
+        </button>
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-xs rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">ios_share</span>
+          <span data-design-text-token="label-lg">导出成片</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Precision Color Wheels & Curves Studio -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_540px] min-h-0">
+
+      <!-- Left: Live Preview Stage + Vectorscope -->
+      <main class="bg-surface-container-lowest p-gutter-lg flex flex-col justify-between gap-gutter-md">
+        <!-- Contextual Sub-Toolbar -->
+        <div class="flex items-center justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <a href="../color-match-studio/ColorMatchStudio.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-surface-container text-on-surface border border-outline-variant hover:bg-surface-container-high font-label text-label-sm transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+              <span data-design-text-token="label-sm">返回标准工作台</span>
+            </a>
+            <div class="flex items-center gap-gutter-sm">
+              <span class="font-mono text-mono-md text-on-surface" data-design-text-token="mono-md">IMG_4821.CR3</span>
+              <span class="font-label text-label-sm text-primary" data-design-text-token="label-sm">精修模式 · 色轮与曲线</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs">
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="重置色轮" class="inline-flex items-center justify-center w-8 h-8 rounded bg-surface-container text-on-surface-variant border border-outline-variant hover:bg-surface-container-high hover:text-on-surface transition-colors">
+              <span class="material-symbols-outlined text-[18px]">restart_alt</span>
+            </button>
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-surface-container text-on-surface border border-outline-variant hover:bg-surface-container-high font-label text-label-sm transition-colors">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">compare</span>
+              <span data-design-text-token="label-sm">按住对比</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Photo Viewport -->
+        <div class="flex-1 flex items-center justify-center">
+          <div class="relative w-full max-w-2xl aspect-[3/2] rounded-md overflow-hidden border border-outline-variant bg-surface-dim">
+            <img id="gradedPreview" src="https://lh3.googleusercontent.com/aida/ALJJyrCv65cnA632X6I6HgoIIy2qtrqKlK2tfNQTbXDgCxJJmcDP-v6qSQtzD9Ekk3hCZ49JtHBc4Ob1pxCdIa9OfyL3ttQYkE5NqQa17BCq1kFigqrPiXO1K61Ok4X1sMfOWopTTwB29gnBlrAm__FfAlDGdd1jyOFo98K8vbx2YSSsgeZcwOVN_bLDu9S2t1fKJihUs_m-10QoEtDjMPDNE-ashZdMnCwklWoQ4XNoiEMasHWHJSVhLv5nG7XNVtbT" alt="色轮精修预览" class="w-full h-full object-cover" style="filter: contrast(1.08) saturate(1.12) sepia(0.10) hue-rotate(-5deg);">
+            <span class="absolute bottom-gutter-md left-gutter-md px-gutter-sm py-0.5 rounded bg-surface-container-lowest/90 text-primary font-mono text-mono-sm border border-outline-variant" data-design-text-token="mono-sm">王家卫暖青调 · 精修中</span>
+          </div>
+        </div>
+
+        <!-- Bottom Scopes Row: Luma Waveform & Color Vectorscope -->
+        <div class="grid grid-cols-2 gap-gutter-md">
+          <div class="rounded-md bg-surface-container-low border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">亮度波形示波器 (Waveform)</span>
+              <span class="font-mono text-mono-sm text-secondary tabular-nums" data-design-text-token="mono-sm">IRE 8 – 94</span>
+            </div>
+            <svg viewBox="0 0 280 56" class="w-full h-14 rounded-sm bg-surface-container-lowest" aria-hidden="true">
+              <line x1="0" y1="14" x2="280" y2="14" stroke="#2E323A" stroke-width="0.8" stroke-dasharray="3 3"></line>
+              <line x1="0" y1="28" x2="280" y2="28" stroke="#2E323A" stroke-width="0.8" stroke-dasharray="3 3"></line>
+              <line x1="0" y1="42" x2="280" y2="42" stroke="#2E323A" stroke-width="0.8" stroke-dasharray="3 3"></line>
+              <path d="M0 44 C35 40, 55 24, 90 22 C130 20, 150 38, 195 30 C235 22, 255 16, 280 26" fill="none" stroke="#4FDBCC" stroke-width="1.5" stroke-opacity="0.85"></path>
+              <path d="M0 48 C40 44, 70 30, 110 28 C145 26, 175 42, 215 34 C245 28, 265 20, 280 30" fill="none" stroke="#FFB4A3" stroke-width="1.2" stroke-opacity="0.75"></path>
+            </svg>
+          </div>
+
+          <div class="rounded-md bg-surface-container-low border border-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">矢量示波器 (Vectorscope)</span>
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">肤色线锁定 123° 正常范围</span>
+              <span class="font-mono text-mono-sm text-tertiary tabular-nums" data-design-text-token="mono-sm">饱和峰值 68%</span>
+            </div>
+            <svg viewBox="0 0 64 64" class="w-14 h-14 shrink-0" aria-hidden="true">
+              <circle cx="32" cy="32" r="28" fill="#0B0E13" stroke="#2E323A" stroke-width="1"></circle>
+              <circle cx="32" cy="32" r="16" fill="none" stroke="#2E323A" stroke-width="0.8" stroke-dasharray="2 2"></circle>
+              <line x1="32" y1="4" x2="32" y2="60" stroke="#2E323A" stroke-width="0.8"></line>
+              <line x1="4" y1="32" x2="60" y2="32" stroke="#2E323A" stroke-width="0.8"></line>
+              <line x1="32" y1="32" x2="17" y2="14" stroke="#F9BC45" stroke-width="1.2" stroke-opacity="0.75"></line>
+              <path d="M24 22 Q34 26 42 36 Q34 44 26 36 Z" fill="#4FDBCC" fill-opacity="0.35" stroke="#4FDBCC" stroke-width="1"></path>
+            </svg>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right: Expanded Color Wheels, RGB Tone Curve & HSL Mixer -->
+      <aside class="bg-surface-container-low border-l border-outline-variant p-gutter-lg flex flex-col gap-gutter-lg">
+
+        <!-- Section 1: 3-Way Color Wheels (Lift / Gamma / Gain) -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <h1 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">三路色轮 Color Wheels</h1>
+            <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Lift · Gamma · Gain</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-gutter-md">
+            <!-- Wheel 1: Lift (Shadows) -->
+            <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-sm flex flex-col items-center gap-gutter-sm">
+              <span class="font-label text-label-sm text-secondary" data-design-text-token="label-sm">阴影 Lift</span>
+              <svg viewBox="0 0 100 100" class="w-24 h-24 cursor-crosshair" aria-label="阴影色轮">
+                <defs>
+                  <radialGradient id="wheelBg1" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#1D2025"></stop>
+                    <stop offset="70%" stop-color="#142B2D"></stop>
+                    <stop offset="100%" stop-color="#005049"></stop>
+                  </radialGradient>
+                </defs>
+                <circle cx="50" cy="50" r="44" fill="url(#wheelBg1)" stroke="#4FDBCC" stroke-width="1.5"></circle>
+                <line x1="50" y1="6" x2="50" y2="94" stroke="#2E323A" stroke-width="0.8"></line>
+                <line x1="6" y1="50" x2="94" y2="50" stroke="#2E323A" stroke-width="0.8"></line>
+                <circle cx="38" cy="58" r="5" fill="#4FDBCC" stroke="#0B0E13" stroke-width="1.5"></circle>
+              </svg>
+              <input type="range" min="-50" max="50" value="-8" class="w-full h-1 bg-surface-container-highest rounded-full appearance-none cursor-pointer accent-secondary" aria-label="阴影亮度">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">C +14 · Y -08</span>
+            </div>
+
+            <!-- Wheel 2: Gamma (Midtones) -->
+            <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-sm flex flex-col items-center gap-gutter-sm">
+              <span class="font-label text-label-sm text-on-surface" data-design-text-token="label-sm">中间调 Gamma</span>
+              <svg viewBox="0 0 100 100" class="w-24 h-24 cursor-crosshair" aria-label="中间调色轮">
+                <defs>
+                  <radialGradient id="wheelBg2" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#1D2025"></stop>
+                    <stop offset="70%" stop-color="#272420"></stop>
+                    <stop offset="100%" stop-color="#5E4200"></stop>
+                  </radialGradient>
+                </defs>
+                <circle cx="50" cy="50" r="44" fill="url(#wheelBg2)" stroke="#75777D" stroke-width="1.5"></circle>
+                <line x1="50" y1="6" x2="50" y2="94" stroke="#2E323A" stroke-width="0.8"></line>
+                <line x1="6" y1="50" x2="94" y2="50" stroke="#2E323A" stroke-width="0.8"></line>
+                <circle cx="54" cy="46" r="5" fill="#E1E2E9" stroke="#0B0E13" stroke-width="1.5"></circle>
+              </svg>
+              <input type="range" min="-50" max="50" value="4" class="w-full h-1 bg-surface-container-highest rounded-full appearance-none cursor-pointer accent-primary" aria-label="中间调亮度">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">R +04 · L +04</span>
+            </div>
+
+            <!-- Wheel 3: Gain (Highlights) -->
+            <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-sm flex flex-col items-center gap-gutter-sm">
+              <span class="font-label text-label-sm text-tertiary" data-design-text-token="label-sm">高光 Gain</span>
+              <svg viewBox="0 0 100 100" class="w-24 h-24 cursor-crosshair" aria-label="高光色轮">
+                <defs>
+                  <radialGradient id="wheelBg3" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#1D2025"></stop>
+                    <stop offset="70%" stop-color="#382518"></stop>
+                    <stop offset="100%" stop-color="#AE3115"></stop>
+                  </radialGradient>
+                </defs>
+                <circle cx="50" cy="50" r="44" fill="url(#wheelBg3)" stroke="#F9BC45" stroke-width="1.5"></circle>
+                <line x1="50" y1="6" x2="50" y2="94" stroke="#2E323A" stroke-width="0.8"></line>
+                <line x1="6" y1="50" x2="94" y2="50" stroke="#2E323A" stroke-width="0.8"></line>
+                <circle cx="62" cy="40" r="5" fill="#F9BC45" stroke="#0B0E13" stroke-width="1.5"></circle>
+              </svg>
+              <input type="range" min="-50" max="50" value="12" class="w-full h-1 bg-surface-container-highest rounded-full appearance-none cursor-pointer accent-tertiary" aria-label="高光亮度">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">A +18 · L +12</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: RGB & Luma Tone Curve -->
+        <section class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <h2 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">影调曲线 Tone Curve</h2>
+            <div class="inline-flex items-center gap-1 p-0.5 rounded bg-surface-container-lowest border border-outline-variant">
+              <button type="button" class="curve-ch px-2 py-0.5 rounded-sm bg-surface-container-high text-on-surface font-mono text-mono-sm" data-ch="RGB" data-design-text-token="mono-sm">RGB</button>
+              <button type="button" class="curve-ch px-2 py-0.5 rounded-sm text-primary font-mono text-mono-sm" data-ch="R" data-design-text-token="mono-sm">R</button>
+              <button type="button" class="curve-ch px-2 py-0.5 rounded-sm text-secondary font-mono text-mono-sm" data-ch="G" data-design-text-token="mono-sm">G</button>
+              <button type="button" class="curve-ch px-2 py-0.5 rounded-sm text-tertiary font-mono text-mono-sm" data-ch="B" data-design-text-token="mono-sm">B</button>
+            </div>
+          </div>
+
+          <svg viewBox="0 0 360 150" class="w-full h-36 rounded-sm bg-surface-container-lowest border border-outline-variant" aria-label="RGB 影调曲线图">
+            <line x1="90" y1="0" x2="90" y2="150" stroke="#2E323A" stroke-width="0.8"></line>
+            <line x1="180" y1="0" x2="180" y2="150" stroke="#2E323A" stroke-width="0.8"></line>
+            <line x1="270" y1="0" x2="270" y2="150" stroke="#2E323A" stroke-width="0.8"></line>
+            <line x1="0" y1="37" x2="360" y2="37" stroke="#2E323A" stroke-width="0.8"></line>
+            <line x1="0" y1="75" x2="360" y2="75" stroke="#2E323A" stroke-width="0.8"></line>
+            <line x1="0" y1="112" x2="360" y2="112" stroke="#2E323A" stroke-width="0.8"></line>
+            <line x1="0" y1="150" x2="360" y2="0" stroke="#32353A" stroke-width="1" stroke-dasharray="4 4"></line>
+            <path id="activeCurvePath" d="M0 142 C75 135, 130 98, 180 72 C235 42, 290 22, 360 10" fill="none" stroke="#E1E2E9" stroke-width="2.2"></path>
+            <circle cx="90" cy="116" r="4.5" fill="#FFB4A3" stroke="#0B0E13" stroke-width="1.5"></circle>
+            <circle cx="180" cy="72" r="4.5" fill="#E1E2E9" stroke="#0B0E13" stroke-width="1.5"></circle>
+            <circle cx="270" cy="30" r="4.5" fill="#F9BC45" stroke="#0B0E13" stroke-width="1.5"></circle>
+          </svg>
+
+          <div class="flex items-center justify-between pt-gutter-xs">
+            <div class="flex items-center gap-gutter-xs">
+              <button type="button" class="px-gutter-sm py-0.5 rounded bg-surface-container-high text-primary font-label text-label-sm border border-primary" data-design-text-token="label-sm">电影 S 曲线</button>
+              <button type="button" class="px-gutter-sm py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label text-label-sm border border-outline-variant hover:text-on-surface" data-design-text-token="label-sm">胶片褪色</button>
+            </div>
+            <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">黑场 +8 · 白场 246</span>
+          </div>
+        </section>
+
+        <!-- Section 3: HSL 8-Channel Mixer -->
+        <section class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between">
+            <h2 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">HSL 分色微调</h2>
+            <span id="hslTarget" class="font-label text-label-sm text-primary" data-design-text-token="label-sm">橙色通道 · 肤色</span>
+          </div>
+
+          <div class="grid grid-cols-6 gap-gutter-xs">
+            <button type="button" class="h-6 rounded-sm bg-primary-container border border-outline-variant" title="红"></button>
+            <button type="button" class="h-6 rounded-sm bg-tertiary border-2 border-on-surface" title="橙（当前）"></button>
+            <button type="button" class="h-6 rounded-sm bg-primary border border-outline-variant" title="黄"></button>
+            <button type="button" class="h-6 rounded-sm bg-success border border-outline-variant" title="绿"></button>
+            <button type="button" class="h-6 rounded-sm bg-secondary border border-outline-variant" title="青"></button>
+            <button type="button" class="h-6 rounded-sm bg-secondary-container border border-outline-variant" title="深蓝"></button>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <label class="flex flex-col gap-1">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">色相 Hue</span>
+                <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">+6</span>
+              </div>
+              <input type="range" min="-50" max="50" value="6" class="w-full h-1.5 bg-surface-container-highest rounded-full appearance-none cursor-pointer accent-tertiary">
+            </label>
+            <label class="flex flex-col gap-1">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">饱和度 Saturation</span>
+                <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">-12</span>
+              </div>
+              <input type="range" min="-50" max="50" value="-12" class="w-full h-1.5 bg-surface-container-highest rounded-full appearance-none cursor-pointer accent-primary-container">
+            </label>
+            <label class="flex flex-col gap-1">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">明度 Luminance</span>
+                <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">+15</span>
+              </div>
+              <input type="range" min="-50" max="50" value="15" class="w-full h-1.5 bg-surface-container-highest rounded-full appearance-none cursor-pointer accent-secondary">
+            </label>
+          </div>
+        </section>
+
+        <!-- Bottom Action -->
+        <div class="mt-auto flex items-center gap-gutter-sm">
+          <a href="../color-match-studio/ColorMatchStudio.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-xl py-gutter-xs rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check</span>
+            <span data-design-text-token="label-lg">应用精修参数</span>
+          </a>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const chBtns = document.querySelectorAll('.curve-ch');
+      const path = document.getElementById('activeCurvePath');
+      const colors = { RGB: '#E1E2E9', R: '#FF6B4A', G: '#4FDBCC', B: '#F9BC45' };
+      const paths = {
+        RGB: 'M0 142 C75 135, 130 98, 180 72 C235 42, 290 22, 360 10',
+        R: 'M0 146 C80 128, 135 90, 180 68 C230 44, 285 18, 360 8',
+        G: 'M0 142 C75 132, 130 98, 180 76 C235 48, 290 26, 360 14',
+        B: 'M0 132 C80 128, 135 104, 180 82 C235 56, 290 36, 360 22'
+      };
+      chBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          chBtns.forEach(b => b.classList.remove('bg-surface-container-high'));
+          btn.classList.add('bg-surface-container-high');
+          const ch = btn.dataset.ch;
+          if (path) {
+            path.setAttribute('stroke', colors[ch] || '#E1E2E9');
+            path.setAttribute('d', paths[ch] || paths.RGB);
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

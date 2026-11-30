@@ -32,6 +32,16 @@ pub struct Adjustments {
     /// -1..=1, local contrast. Handled outside `apply_adjustments` because it
     /// needs a blurred neighbourhood; see [`LumaBlur`].
     pub clarity: f32,
+    /// 0..=1 monochrome film grain, applied after the LUT.
+    pub grain: f32,
+    /// 0..=1, attenuates the LUT on skin-hue pixels.
+    pub skin_protection: f32,
+    /// -1..=1 filmic S-curve strength before the LUT.
+    pub tone: f32,
+    /// Lift / Gamma / Gain wheels, each `[x, y, luma]` in -1..=1.
+    pub wheels: [[f32; 3]; 3],
+    /// Master, red, green and blue curves with five points each, 0..=1.
+    pub curves: [[f32; 5]; 4],
 }
 
 impl Default for Adjustments {
@@ -47,6 +57,11 @@ impl Default for Adjustments {
             saturation: 0.0,
             hsl: [[0.0; 3]; 8],
             clarity: 0.0,
+            grain: 0.0,
+            skin_protection: 0.0,
+            tone: 0.0,
+            wheels: [[0.0; 3]; 3],
+            curves: [[0.0, 0.25, 0.5, 0.75, 1.0]; 4],
         }
     }
 }
@@ -63,6 +78,13 @@ impl Adjustments {
             && self.saturation.abs() < 1e-4
             && self.hsl.iter().all(|band| band.iter().all(|v| v.abs() < 1e-4))
             && self.clarity.abs() < 1e-4
+            && self.grain.abs() < 1e-4
+            && self.tone.abs() < 1e-4
+            && self
+                .wheels
+                .iter()
+                .all(|wheel| wheel.iter().all(|v| v.abs() < 1e-4))
+            && self.curves.iter().all(curve_is_linear)
     }
 
     pub fn sanitized(self) -> Self {
@@ -70,6 +92,18 @@ impl Adjustments {
         for (target, band) in hsl.iter_mut().zip(self.hsl.iter()) {
             for (value, raw) in target.iter_mut().zip(band.iter()) {
                 *value = raw.clamp(-1.0, 1.0);
+            }
+        }
+        let mut wheels = [[0.0f32; 3]; 3];
+        for (target, wheel) in wheels.iter_mut().zip(self.wheels.iter()) {
+            for (value, raw) in target.iter_mut().zip(wheel.iter()) {
+                *value = raw.clamp(-1.0, 1.0);
+            }
+        }
+        let mut curves = [[0.0f32; 5]; 4];
+        for (target, curve) in curves.iter_mut().zip(self.curves.iter()) {
+            for (value, raw) in target.iter_mut().zip(curve.iter()) {
+                *value = raw.clamp(0.0, 1.0);
             }
         }
         Self {
@@ -83,8 +117,20 @@ impl Adjustments {
             saturation: self.saturation.clamp(-1.0, 1.0),
             hsl,
             clarity: self.clarity.clamp(-1.0, 1.0),
+            grain: self.grain.clamp(0.0, 1.0),
+            skin_protection: self.skin_protection.clamp(0.0, 1.0),
+            tone: self.tone.clamp(-1.0, 1.0),
+            wheels,
+            curves,
         }
     }
+}
+
+pub fn curve_is_linear(curve: &[f32; 5]) -> bool {
+    curve
+        .iter()
+        .enumerate()
+        .all(|(index, value)| (value - index as f32 / 4.0).abs() < 1e-4)
 }
 
 #[inline]
@@ -135,6 +181,19 @@ pub fn apply_adjustments(rgb: [f32; 3], adjustments: &Adjustments) -> [f32; 3] {
         for channel in &mut c {
             *channel = (*channel - 0.5) * k + 0.5;
         }
+    }
+
+    if a.wheels
+        .iter()
+        .any(|wheel| wheel.iter().any(|v| v.abs() > 1e-4))
+    {
+        c = apply_wheels(c, &a.wheels);
+    }
+    if a.tone.abs() > 1e-4 {
+        c = apply_tone(c, a.tone);
+    }
+    if a.curves.iter().any(|curve| !curve_is_linear(curve)) {
+        c = apply_curves(c, &a.curves);
     }
 
     if a.hsl.iter().any(|band| band.iter().any(|v| v.abs() > 1e-4)) {
@@ -238,6 +297,123 @@ fn apply_hsl(c: [f32; 3], hsl: &[[f32; 3]; 8]) -> [f32; 3] {
     let s2 = (s * (1.0 + sat)).clamp(0.0, 1.0);
     let v2 = (v * (1.0 + lum * 0.75)).clamp(0.0, 1.0);
     hsv_to_rgb(h2, s2, v2)
+}
+
+fn wheel_offset(x: f32, y: f32) -> [f32; 3] {
+    let radius = (x * x + y * y).sqrt().min(1.0);
+    if radius <= 1e-4 {
+        return [0.0; 3];
+    }
+    let hue = y.atan2(x) / std::f32::consts::TAU;
+    let wheel = hsv_to_rgb(hue.rem_euclid(1.0), 1.0, 1.0);
+    let neutral = luma(wheel);
+    [
+        (wheel[0] - neutral) * radius,
+        (wheel[1] - neutral) * radius,
+        (wheel[2] - neutral) * radius,
+    ]
+}
+
+fn apply_wheels(c: [f32; 3], wheels: &[[f32; 3]; 3]) -> [f32; 3] {
+    let l = luma(c);
+    let shadow = (1.0 - l) * (1.0 - l);
+    let mid = 1.0 - (2.0 * l - 1.0) * (2.0 * l - 1.0);
+    let highlight = l * l;
+    let lift = wheel_offset(wheels[0][0], wheels[0][1]);
+    let gamma = wheel_offset(wheels[1][0], wheels[1][1]);
+    let gain = wheel_offset(wheels[2][0], wheels[2][1]);
+    let luma_shift =
+        wheels[0][2] * 0.20 * shadow + wheels[1][2] * 0.20 * mid + wheels[2][2] * 0.20 * highlight;
+    let mut out = c;
+    for channel in 0..3 {
+        out[channel] += lift[channel] * 0.30 * shadow;
+        out[channel] *= 1.0 + gamma[channel] * 0.55 * mid;
+        out[channel] *= 1.0 + gain[channel] * 0.45 * highlight;
+        out[channel] += luma_shift;
+    }
+    [
+        out[0].clamp(0.0, 1.0),
+        out[1].clamp(0.0, 1.0),
+        out[2].clamp(0.0, 1.0),
+    ]
+}
+
+fn apply_tone(c: [f32; 3], tone: f32) -> [f32; 3] {
+    let curve = |value: f32| {
+        let x = value.clamp(0.0, 1.0);
+        let soft = x * x * (3.0 - 2.0 * x);
+        x + (soft - x) * tone
+    };
+    [
+        curve(c[0]).clamp(0.0, 1.0),
+        curve(c[1]).clamp(0.0, 1.0),
+        curve(c[2]).clamp(0.0, 1.0),
+    ]
+}
+
+fn sample_curve(curve: &[f32; 5], value: f32) -> f32 {
+    let position = value.clamp(0.0, 1.0) * 4.0;
+    let segment = (position.floor() as usize).min(3);
+    let fraction = position - segment as f32;
+    curve[segment] * (1.0 - fraction) + curve[segment + 1] * fraction
+}
+
+fn apply_curves(c: [f32; 3], curves: &[[f32; 5]; 4]) -> [f32; 3] {
+    let master = [
+        sample_curve(&curves[0], c[0]),
+        sample_curve(&curves[0], c[1]),
+        sample_curve(&curves[0], c[2]),
+    ];
+    [
+        sample_curve(&curves[1], master[0]).clamp(0.0, 1.0),
+        sample_curve(&curves[2], master[1]).clamp(0.0, 1.0),
+        sample_curve(&curves[3], master[2]).clamp(0.0, 1.0),
+    ]
+}
+
+fn smoothstep(edge0: f32, edge1: f32, value: f32) -> f32 {
+    let t = ((value - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Weight 0..=1 for how likely a pixel is skin. Used to protect skin tones
+/// from the reference LUT; matches `skin_weight` in the WebGL shader.
+pub fn skin_weight(rgb: [f32; 3]) -> f32 {
+    let [hue, saturation, value] = rgb_to_hsv(rgb[0], rgb[1], rgb[2]);
+    let mut distance = (hue - 0.07).abs();
+    if distance > 0.5 {
+        distance = 1.0 - distance;
+    }
+    let hue_weight = (1.0 - distance / 0.07).max(0.0);
+    hue_weight
+        * smoothstep(0.15, 0.45, saturation)
+        * smoothstep(0.12, 0.35, value)
+}
+
+fn grain_noise(x: u32, y: u32) -> f32 {
+    let mut hash = x
+        .wrapping_mul(374_761_393)
+        .wrapping_add(y.wrapping_mul(668_265_263))
+        .wrapping_add(0x9E37_79B9);
+    hash = (hash ^ (hash >> 13)).wrapping_mul(1_274_126_177);
+    hash ^= hash >> 16;
+    (hash & 0xFFFF) as f32 / 65_535.0 - 0.5
+}
+
+/// Deterministic monochrome film grain, applied after the LUT. The same
+/// integer hash is used in GLSL so the preview does not shimmer on redraw.
+pub fn apply_grain(rgb: [f32; 3], grain: f32, x: usize, y: usize) -> [f32; 3] {
+    if grain <= 1e-4 {
+        return rgb;
+    }
+    let l = luma(rgb).clamp(0.0, 1.0);
+    let mask = 1.0 - (2.0 * l - 1.0) * (2.0 * l - 1.0);
+    let delta = grain_noise(x as u32, y as u32) * grain * 0.12 * mask;
+    [
+        (rgb[0] + delta).clamp(0.0, 1.0),
+        (rgb[1] + delta).clamp(0.0, 1.0),
+        (rgb[2] + delta).clamp(0.0, 1.0),
+    ]
 }
 
 /// Low-resolution blurred luma map used for clarity. Building it at ≤512px and
@@ -470,6 +646,11 @@ mod tests {
             contrast: -8.0,
             clarity: 3.0,
             hsl: [[2.0, -3.0, 0.5]; 8],
+            grain: 4.0,
+            skin_protection: -2.0,
+            tone: 5.0,
+            wheels: [[2.0, -3.0, 4.0]; 3],
+            curves: [[-1.0, 0.5, 2.0, 0.75, 1.0]; 4],
             ..Adjustments::default()
         }
         .sanitized();
@@ -477,5 +658,81 @@ mod tests {
         assert_eq!(clamped.contrast, -1.0);
         assert_eq!(clamped.clarity, 1.0);
         assert_eq!(clamped.hsl[3], [1.0, -1.0, 0.5]);
+        assert_eq!(clamped.grain, 1.0);
+        assert_eq!(clamped.skin_protection, 0.0);
+        assert_eq!(clamped.tone, 1.0);
+        assert_eq!(clamped.wheels[1], [1.0, -1.0, 1.0]);
+        assert_eq!(clamped.curves[0], [0.0, 0.5, 1.0, 0.75, 1.0]);
+    }
+
+    #[test]
+    fn wheels_tint_shadows_and_stay_bounded() {
+        let mut wheels = [[0.0f32; 3]; 3];
+        wheels[0] = [1.0, 0.0, 0.0];
+        let shadow = apply_adjustments(
+            [0.18, 0.18, 0.18],
+            &Adjustments {
+                wheels,
+                ..Adjustments::default()
+            },
+        );
+        assert!(shadow[0] > shadow[1] && shadow[0] > shadow[2], "{shadow:?}");
+        let black = apply_adjustments(
+            [0.0, 0.0, 0.0],
+            &Adjustments {
+                wheels,
+                ..Adjustments::default()
+            },
+        );
+        assert!(black[0] > black[1]);
+        assert!((0.0..=1.0).contains(&black[0]));
+    }
+
+    #[test]
+    fn tone_curve_adds_filmic_contrast() {
+        let settings = Adjustments {
+            tone: 1.0,
+            ..Adjustments::default()
+        };
+        let shadow = apply_adjustments([0.25, 0.25, 0.25], &settings);
+        let highlight = apply_adjustments([0.75, 0.75, 0.75], &settings);
+        assert!(shadow[0] < 0.25);
+        assert!(highlight[0] > 0.75);
+        assert_eq!(
+            apply_adjustments([0.5, 0.5, 0.5], &Adjustments::default()),
+            [0.5, 0.5, 0.5]
+        );
+    }
+
+    #[test]
+    fn curves_bend_each_channel() {
+        let mut curves = Adjustments::default().curves;
+        curves[0] = [0.0, 0.1, 0.35, 0.7, 1.0];
+        curves[2] = [0.0, 0.4, 0.6, 0.8, 1.0];
+        let out = apply_adjustments(
+            [0.6, 0.6, 0.6],
+            &Adjustments {
+                curves,
+                ..Adjustments::default()
+            },
+        );
+        assert!(out[1] > out[0], "{out:?}");
+    }
+
+    #[test]
+    fn grain_is_deterministic_and_respects_zero() {
+        let pixel = [0.4, 0.4, 0.4];
+        assert_eq!(apply_grain(pixel, 0.0, 3, 7), pixel);
+        let first = apply_grain(pixel, 1.0, 3, 7);
+        let second = apply_grain(pixel, 1.0, 3, 7);
+        assert_eq!(first, second);
+        assert_ne!(first, pixel);
+    }
+
+    #[test]
+    fn skin_weight_prefers_warm_midtones() {
+        assert!(skin_weight([0.82, 0.55, 0.42]) > 0.3);
+        assert!(skin_weight([0.2, 0.5, 0.9]) < 0.05);
+        assert!(skin_weight([0.5, 0.5, 0.5]) < 0.05);
     }
 }

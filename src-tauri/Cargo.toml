@@ -1,12 +1,12 @@
 [package]
-name = "opencolorby"
+name = "huecopy"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "OpenColorby desktop app"
+description = "HueCopy desktop app by MaxxSpace"
 
 [lib]
-name = "opencolorby_lib"
+name = "huecopy_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

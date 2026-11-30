@@ -14,15 +14,13 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Variant::{VARIANT, VT_R4};
 
-const WIC_JPEG_QUALITY: f32 = 0.95;
-
 /// Encodes with the Windows Imaging Component JPEG codec (~5x faster than the
 /// pure-Rust encoder on 45MP frames). Converts RGB to BGR in place.
-pub fn save_jpeg(image: &mut RgbImage, output: &Path) -> Result<(), String> {
-    save_jpeg_with_quality(image, output, WIC_JPEG_QUALITY)
-}
-
-fn save_jpeg_with_quality(image: &mut RgbImage, output: &Path, quality: f32) -> Result<(), String> {
+pub fn save_jpeg_with_quality(
+    image: &mut RgbImage,
+    output: &Path,
+    quality: f32,
+) -> Result<(), String> {
     std::fs::File::create(output).map_err(|error| format!("无法创建导出文件: {error}"))?;
     let path = HSTRING::from(output.as_os_str());
 
@@ -96,7 +94,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("oc-wic-{}.jpg", std::process::id()));
         let mut image = RgbImage::from_pixel(32, 24, image::Rgb([220, 30, 40]));
 
-        save_jpeg(&mut image, &path).unwrap();
+        save_jpeg_with_quality(&mut image, &path, 0.95).unwrap();
         let bytes = std::fs::metadata(&path).unwrap().len();
         assert!(bytes > 200, "suspiciously small jpeg: {bytes}");
 

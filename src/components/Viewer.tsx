@@ -10,11 +10,13 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { PreviewRenderer } from "../gpu/PreviewRenderer";
 import { errorMessage } from "../lib/api";
 import type { Adjustments, ImportedImage } from "../lib/api";
-import { CompareIcon, FolderOpenIcon, ImageIcon, SparklesIcon } from "./Icons";
+import { identityLut } from "../lib/lut";
+import MaterialIcon from "./MaterialIcon";
 
 export interface ViewerHandle {
   toBlob: (type?: string, quality?: number) => Promise<Blob | null>;
   benchmark: (frames?: number) => Promise<number>;
+  samplePixels: (maxEdge?: number, forceGraded?: boolean) => ImageData | null;
 }
 
 interface ViewerProps {
@@ -30,6 +32,8 @@ interface ViewerProps {
   onError: (message: string) => void;
   busyLabel: string | null;
   demo: boolean;
+  maxWidth?: number;
+  onFitScale?: (scale: number) => void;
 }
 
 const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
@@ -46,6 +50,8 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     onError,
     busyLabel,
     demo,
+    maxWidth,
+    onFitScale,
   },
   ref,
 ) {
@@ -55,6 +61,8 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const draggingRef = useRef(false);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const onFitScaleRef = useRef(onFitScale);
+  onFitScaleRef.current = onFitScale;
   const [epoch, setEpoch] = useState(0);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
 
@@ -84,24 +92,27 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     return () => observer.disconnect();
   }, []);
 
-  const fit =
-    image &&
-    image.previewWidth > 0 &&
-    image.previewHeight > 0 &&
-    stageSize.width > 0 &&
-    stageSize.height > 0
-      ? (() => {
-          const scale = Math.min(
-            stageSize.width / image.previewWidth,
-            stageSize.height / image.previewHeight,
-            1,
-          );
-          return {
-            width: Math.max(1, image.previewWidth * scale),
-            height: Math.max(1, image.previewHeight * scale),
-          };
-        })()
+  const scale =
+    image && image.previewWidth > 0 && image.previewHeight > 0 && stageSize.width > 0 && stageSize.height > 0
+      ? Math.min(
+          Math.min(stageSize.width, maxWidth ?? stageSize.width) / image.previewWidth,
+          stageSize.height / image.previewHeight,
+          1,
+        )
       : null;
+
+  const fit =
+    image && scale !== null
+      ? {
+          width: Math.max(1, image.previewWidth * scale),
+          height: Math.max(1, image.previewHeight * scale),
+        }
+      : null;
+
+  useEffect(() => {
+    if (scale === null) return;
+    onFitScaleRef.current?.(scale);
+  }, [scale]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -129,9 +140,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
 
   useEffect(() => {
     const renderer = rendererRef.current;
-    if (!renderer || !lut) return;
+    if (!renderer) return;
     try {
-      renderer.setLut(lut, lutSize);
+      renderer.setLut(lut ?? identityLut(lutSize), lutSize);
     } catch (error) {
       onErrorRef.current(errorMessage(error));
     }
@@ -156,6 +167,8 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
         rendererRef.current?.toBlob(type, quality) ?? null,
       benchmark: async (frames = 120) =>
         rendererRef.current?.benchmark(frames) ?? 0,
+      samplePixels: (maxEdge = 180, forceGraded = true) =>
+        rendererRef.current?.samplePixels(maxEdge, forceGraded) ?? null,
     }),
     [],
   );
@@ -196,7 +209,11 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
           className={`canvas-shell ${image ? "" : "is-empty"} ${
             compare && image ? "is-comparing" : ""
           }`}
-          style={fit ? { width: fit.width, height: fit.height } : undefined}
+          style={
+            fit
+              ? { width: `${fit.width}px`, height: `${fit.height}px` }
+              : { display: image ? undefined : "none" }
+          }
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
@@ -205,25 +222,24 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
           <canvas ref={canvasRef} aria-label="调色预览" />
           {compare && image && (
             <>
-              <span className="viewer-label viewer-label-before">原始</span>
-              <span className="viewer-label viewer-label-after">LOOK</span>
+              <span className="viewer-label viewer-label-before">原图</span>
+              <span className="viewer-label viewer-label-after">HueCopy 仿色</span>
               <div
                 className="split-line"
-                style={{
-                  left: `${Math.min(100, Math.max(0, split * 100))}%`,
-                }}
+                style={{ left: `${Math.min(100, Math.max(0, split * 100))}%` }}
               >
                 <span className="split-handle">
-                  <CompareIcon size={15} />
+                  <MaterialIcon name="code" size={16} />
                 </span>
               </div>
             </>
           )}
         </div>
+
         {!image && (
           <div className="viewer-empty">
             <span className="empty-orbit">
-              <ImageIcon size={30} />
+              <MaterialIcon name="image" size={30} />
             </span>
             <span className="eyebrow">START HERE</span>
             <h2>打开一张照片</h2>
@@ -233,16 +249,16 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
             <div className="empty-actions">
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary btn-lg"
                 onClick={onOpenPhoto}
                 disabled={busyLabel !== null}
               >
-                <FolderOpenIcon size={17} />
+                <MaterialIcon name="folder_open" size={17} />
                 {demo ? "加载示例照片" : "打开照片"}
               </button>
               {demo && (
                 <span className="empty-hint">
-                  <SparklesIcon size={14} />
+                  <MaterialIcon name="auto_awesome" size={14} />
                   示例会同时准备参考图
                 </span>
               )}
@@ -256,12 +272,6 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
             <span>{busyLabel}</span>
           </div>
         )}
-      </div>
-
-      <div className="viewer-hint">
-        <span className="viewer-hint-right">
-          WebGL2 · sRGB · 本地渲染
-        </span>
       </div>
     </section>
   );

@@ -1,0 +1,406 @@
+<!DOCTYPE html><html lang="zh-CN" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HueCopy — 预设与配方库</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#FFB4A3',
+        'on-primary': '#630F00',
+        'primary-container': '#FF6B4A',
+        'on-primary-container': '#3D0600',
+        'secondary': '#4FDBCC',
+        'on-secondary': '#003732',
+        'secondary-container': '#005049',
+        'on-secondary-container': '#70F8E8',
+        'tertiary': '#F9BC45',
+        'on-tertiary': '#422D00',
+        'tertiary-container': '#5E4200',
+        'on-tertiary-container': '#FFDEA8',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'success': '#24BFB1',
+        'on-success': '#00201D',
+        'warning': '#F9BC45',
+        'on-warning': '#271900',
+        'background': '#101418',
+        'on-background': '#E1E2E9',
+        'surface': '#101418',
+        'surface-dim': '#0B0E13',
+        'surface-bright': '#32353A',
+        'surface-container-lowest': '#0B0E13',
+        'surface-container-low': '#16191F',
+        'surface-container': '#1D2025',
+        'surface-container-high': '#272A2F',
+        'surface-container-highest': '#32353A',
+        'on-surface': '#E1E2E9',
+        'on-surface-variant': '#A9ABB2',
+        'outline': '#75777D',
+        'outline-variant': '#2E323A',
+        'inverse-surface': '#E1E2E9',
+        'inverse-on-surface': '#191C21',
+        'inverse-primary': '#AE3115',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Afacad Flux"', 'sans-serif'],
+        'headline': ['"Afacad Flux"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@500;600;700&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="min-h-[1024px] flex flex-col bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Shared Desktop App Shell Header -->
+    <header class="h-14 px-gutter-lg bg-surface-container-low border-b border-outline-variant flex items-center justify-between shrink-0 z-20">
+      <div class="flex items-center gap-gutter-md">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAHLIjx8n2TMaTitmcO1tt4rQIkEQ3mNVyaoir-0c_sIGAIHsZmOT-Xle25O8VUdscOwPO-skTnVeU-U7gNTERGH0eEXHwtXnu8GRfvYyz_DjDho0Pye5_ZzovKLfxKC2k9CJ5LXSrAEJLmuMlvx8oBLETu7SxKQi2x8Cyqb6a2nujGumthKN1CXy_AUPM6ATkvwlhvPdDi8LS8ZpzcTz_Bi3U0lQ5NqSWku2zN3jPuhh7mSubpgA" alt="HueCopy Logo" class="w-9 h-9 rounded-md border border-outline-variant bg-surface-container object-cover p-0.5">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">HueCopy</span>
+          <span class="font-mono text-mono-sm text-on-surface-variant bg-surface-container px-gutter-sm py-0.5 rounded-full border border-outline-variant" data-design-text-token="mono-sm">Studio 2.4</span>
+        </div>
+      </div>
+
+      <!-- Workspace Navigation -->
+      <nav aria-label="主工作区">
+        <div role="tablist" class="inline-flex items-center gap-gutter-xs p-1 rounded bg-surface-container-lowest border border-outline-variant">
+          <a href="../color-match-studio/ColorMatchStudio.html" role="tab" aria-selected="false" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">tune</span>
+            <span data-design-text-token="label-lg">仿色工作台</span>
+          </a>
+          <a href="../preset-recipe-library/PresetRecipeLibrary.html" role="tab" aria-selected="true" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-surface-container-high text-primary font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">collections_bookmark</span>
+            <span data-design-text-token="label-lg">预设配方库</span>
+          </a>
+          <a href="../batch-export-manager/BatchExportManager.html" role="tab" aria-selected="false" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">dynamic_feed</span>
+            <span data-design-text-token="label-lg">批量导出</span>
+          </a>
+        </div>
+      </nav>
+
+      <!-- Global Actions -->
+      <div class="flex items-center gap-gutter-sm">
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_photo_alternate</span>
+          <span data-design-text-token="label-lg">导入参考图</span>
+        </button>
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-xs rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">ios_share</span>
+          <span data-design-text-token="label-lg">导出成片</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Library + Detail Drawer Layout -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_328px] min-h-0">
+
+      <!-- Left: Filter Bar & Preset Grid -->
+      <main class="p-gutter-xl flex flex-col gap-gutter-xl bg-surface">
+        <!-- Page Title & Search/Filter Row -->
+        <div class="flex flex-col gap-gutter-lg">
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <div>
+              <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">预设与仿色配方库</h1>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">一键套用电影胶片、日系清透与自建 3D LUT 仿色配方，支持直接发送至工作台或批量队列。</p>
+            </div>
+            <div class="flex items-center gap-gutter-sm">
+              <div class="relative">
+                <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-gutter-md top-1/2 -translate-y-1/2">search</span>
+                <input type="search" placeholder="搜索配方、胶片型号或标签..." class="w-64 pl-9 pr-gutter-md py-gutter-xs rounded bg-surface-container border border-outline-variant text-on-surface placeholder:text-on-surface-variant font-body text-body-md focus:border-primary focus:ring-0">
+              </div>
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">upload_file</span>
+                <span data-design-text-token="label-lg">导入 .cube</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Category Filter Chips -->
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" class="px-gutter-md py-1.5 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm" data-design-text-token="label-sm">全部配方 (6)</button>
+            <button type="button" class="px-gutter-md py-1.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface font-label text-label-sm" data-design-text-token="label-sm">电影胶片</button>
+            <button type="button" class="px-gutter-md py-1.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface font-label text-label-sm" data-design-text-token="label-sm">日系清透</button>
+            <button type="button" class="px-gutter-md py-1.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface font-label text-label-sm" data-design-text-token="label-sm">街拍暗调</button>
+            <button type="button" class="px-gutter-md py-1.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant hover:text-on-surface font-label text-label-sm" data-design-text-token="label-sm">我的 LUT</button>
+          </div>
+        </div>
+
+        <!-- Preset Cards Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-lg items-stretch">
+
+          <!-- Card 1 (Active Selected) -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-surface-container border border-primary p-gutter-md flex flex-col gap-gutter-md h-full">
+            <div class="relative rounded overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrD1MLvHwEf0TlT4T6Az4aQHLEgYmhgRFCaHW-BCnk5OmHpxWOCHUaB9Efa88swfK-HcPfsQMRZgKo7V970vbyonCMhyP_XZMT504bBK4qjaURbrnxvVS4BUMYsdexdq_99DbBZMBbjB5uC_BYaT6H76RA_drJhDCmTPBy4pztoYFFhmnMA0Rdnqy4-_VzCSy_9bzuQRKc54m9Pxyb4aYCMiz-VGqz8R0svxM71DVgY0Vf7uMkIYeBfR4mk" alt="王家卫暖青调" class="w-full h-40 object-cover">
+              <span class="absolute top-gutter-sm right-gutter-sm px-gutter-sm py-0.5 rounded-full bg-primary-container text-on-primary-container font-mono text-mono-sm" data-design-text-token="mono-sm">已选中</span>
+            </div>
+            <div class="flex flex-col gap-gutter-xs flex-1">
+              <div class="flex items-center justify-between">
+                <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">王家卫暖青调</h3>
+                <span class="font-mono text-mono-sm text-secondary" data-design-text-token="mono-sm">3D LUT</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant text-balance" data-design-text-token="body-sm">暖琥珀高光与冷青暗部碰撞，适合夜街与人像。</p>
+              <div class="grid grid-cols-5 gap-1 h-2 mt-gutter-xs">
+                <span class="rounded-sm bg-primary-container"></span>
+                <span class="rounded-sm bg-tertiary"></span>
+                <span class="rounded-sm bg-secondary"></span>
+                <span class="rounded-sm bg-secondary-container"></span>
+                <span class="rounded-sm bg-surface-bright"></span>
+              </div>
+            </div>
+            <footer class="flex items-center justify-between pt-gutter-sm border-t border-outline-variant">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">33³ · 1,240 次</span>
+              <a href="../color-match-studio/ColorMatchStudio.html" class="px-gutter-md py-1 rounded bg-primary-container text-on-primary-container font-label text-label-sm hover:bg-primary" data-design-text-token="label-sm">应用到工作台</a>
+            </footer>
+          </article>
+
+          <!-- Card 2 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col gap-gutter-md h-full transition-colors duration-state-change">
+            <div class="relative rounded overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCGKQEMiW731yUVo7keYjo4oqxNPSUFBKcHU42P8gtVbf8L-hgWiYhjPLf3gjUFQG2ROibw2KeZxKmdkolUqFS5T4arFa3RyXTn2jo9CvRdljGjgbw7F7SOF5Xv9PslezMneJItUAK0i0t2-PTWVPnAtQkEiNT_rtsqclLHTgEyBrcYAV7zwZTH8CXMJWppJb2WvJu284Lir0YzAu_5QgLETnxErWIDPL5BqEyE8_vnawDlnvrXcoRdCam9BGBh" alt="Kodak Portra 400" class="w-full h-40 object-cover">
+            </div>
+            <div class="flex flex-col gap-gutter-xs flex-1">
+              <div class="flex items-center justify-between">
+                <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Kodak Portra 400</h3>
+                <span class="font-mono text-mono-sm text-tertiary" data-design-text-token="mono-sm">胶片</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant text-balance" data-design-text-token="body-sm">通透肤色还原与日落金橙高光，经典旅行人像。</p>
+              <div class="grid grid-cols-5 gap-1 h-2 mt-gutter-xs">
+                <span class="rounded-sm bg-tertiary"></span>
+                <span class="rounded-sm bg-primary"></span>
+                <span class="rounded-sm bg-primary-container"></span>
+                <span class="rounded-sm bg-surface-bright"></span>
+                <span class="rounded-sm bg-secondary-container"></span>
+              </div>
+            </div>
+            <footer class="flex items-center justify-between pt-gutter-sm border-t border-outline-variant">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">33³ · 3,890 次</span>
+              <a href="../color-match-studio/ColorMatchStudio.html" class="px-gutter-md py-1 rounded bg-surface-container-high text-on-surface font-label text-label-sm hover:bg-surface-container-highest" data-design-text-token="label-sm">应用到工作台</a>
+            </footer>
+          </article>
+
+          <!-- Card 3 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col gap-gutter-md h-full transition-colors duration-state-change">
+            <div class="relative rounded overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrD1_QUtCDW4V1pfej9pUuhIoF8sNmSmlj6O73IXpb-Irk83Wez9mAznFHV77k4ht9fCrj3EKbZmuT37iA1pw56ly5m5itUyBHTzw8BMQnQREmGDjQLc7l7HxdbgC4VhUGF44CnwSoBi4ZRxO6rYAT-plOrNLjSrRyKuV1-D7q_hv-LI8b941jDLGJS6OG2PlIu_5FDJNVzqnh4r1HvpTucSWnevFWbLHKr61UYtQJbwE69rTU4LxJ52ZfZla6sB" alt="Fujifilm Classic Neg" class="w-full h-40 object-cover">
+            </div>
+            <div class="flex flex-col gap-gutter-xs flex-1">
+              <div class="flex items-center justify-between">
+                <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">富士经典负片 Classic Neg</h3>
+                <span class="font-mono text-mono-sm text-secondary" data-design-text-token="mono-sm">日系</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant text-balance" data-design-text-token="body-sm">低饱和青绿与硬朗对比度，呈现安静街头感。</p>
+              <div class="grid grid-cols-5 gap-1 h-2 mt-gutter-xs">
+                <span class="rounded-sm bg-secondary"></span>
+                <span class="rounded-sm bg-secondary-container"></span>
+                <span class="rounded-sm bg-surface-bright"></span>
+                <span class="rounded-sm bg-tertiary-container"></span>
+                <span class="rounded-sm bg-primary"></span>
+              </div>
+            </div>
+            <footer class="flex items-center justify-between pt-gutter-sm border-t border-outline-variant">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">65³ · 2,150 次</span>
+              <a href="../color-match-studio/ColorMatchStudio.html" class="px-gutter-md py-1 rounded bg-surface-container-high text-on-surface font-label text-label-sm hover:bg-surface-container-highest" data-design-text-token="label-sm">应用到工作台</a>
+            </footer>
+          </article>
+
+          <!-- Card 4 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col gap-gutter-md h-full transition-colors duration-state-change">
+            <div class="relative rounded overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBxxDB_K5uBxXyL9xDqiE6pQh8ymBuuEpvCKHhfgIOezz6J-QOekUSYNnEWL3vOIdpQ7I3FyPJNX5Ffjo8J9R03zqGiuKR5pFg40jLB-BUsmOtaGo6u1eu2z1nXktU0LrI_sD8HRk8SQgVKDjQxL6FAWIE1RleVyZKygBol2sckoDcIOfWZePIKlUlY6LD0TlZCOPGlWP4eyRdfxqJBunw1NtBuAUMRWiEbJBL71deI4bPGErZkPr7Kg-UItQ" alt="Cinestill 800T" class="w-full h-40 object-cover">
+            </div>
+            <div class="flex flex-col gap-gutter-xs flex-1">
+              <div class="flex items-center justify-between">
+                <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Cinestill 800T</h3>
+                <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">夜景</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant text-balance" data-design-text-token="body-sm">标志性红晕高光与冷钨丝平衡，雨夜街拍首选。</p>
+              <div class="grid grid-cols-5 gap-1 h-2 mt-gutter-xs">
+                <span class="rounded-sm bg-primary-container"></span>
+                <span class="rounded-sm bg-secondary"></span>
+                <span class="rounded-sm bg-secondary-container"></span>
+                <span class="rounded-sm bg-surface-container-highest"></span>
+                <span class="rounded-sm bg-tertiary"></span>
+              </div>
+            </div>
+            <footer class="flex items-center justify-between pt-gutter-sm border-t border-outline-variant">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">33³ · 1,780 次</span>
+              <a href="../color-match-studio/ColorMatchStudio.html" class="px-gutter-md py-1 rounded bg-surface-container-high text-on-surface font-label text-label-sm hover:bg-surface-container-highest" data-design-text-token="label-sm">应用到工作台</a>
+            </footer>
+          </article>
+
+          <!-- Card 5 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col gap-gutter-md h-full transition-colors duration-state-change">
+            <div class="relative rounded overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAj7ycGxpimMOqAoVBAxMuMK9oK5uak51yDsfAzSno7jsa75GN6Zxey6rprB7acFTYO8PRrUj-KVDriOTZrbM_mw6B0Yo-WKo-0m8eP-e-P1k0xPfpAC71eInee0s0pAcwiZ_P00cN-WxrIFtUcJ1RBl6LLHAWSfJTh4YyiGKeAv90KPhLDhErUkHy3Pv45pqi_1C9GdcNTvg1OETBg2OY5N4pQiSZ7uTH_2aZz2HT9yncKArnYV27o8QjmR1gthdk" alt="北欧极简灰" class="w-full h-40 object-cover">
+            </div>
+            <div class="flex flex-col gap-gutter-xs flex-1">
+              <div class="flex items-center justify-between">
+                <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">北欧极简灰 Matte</h3>
+                <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">建筑</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant text-balance" data-design-text-token="body-sm">克制饱和度与柔和灰阶过渡，突出空间纹理。</p>
+              <div class="grid grid-cols-5 gap-1 h-2 mt-gutter-xs">
+                <span class="rounded-sm bg-surface-bright"></span>
+                <span class="rounded-sm bg-outline"></span>
+                <span class="rounded-sm bg-secondary-container"></span>
+                <span class="rounded-sm bg-surface-container-high"></span>
+                <span class="rounded-sm bg-primary"></span>
+              </div>
+            </div>
+            <footer class="flex items-center justify-between pt-gutter-sm border-t border-outline-variant">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">33³ · 920 次</span>
+              <a href="../color-match-studio/ColorMatchStudio.html" class="px-gutter-md py-1 rounded bg-surface-container-high text-on-surface font-label text-label-sm hover:bg-surface-container-highest" data-design-text-token="label-sm">应用到工作台</a>
+            </footer>
+          </article>
+
+          <!-- Card 6 -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-md bg-surface-container border border-outline-variant hover:border-outline p-gutter-md flex flex-col gap-gutter-md h-full transition-colors duration-state-change">
+            <div class="relative rounded overflow-hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBx1VLelmqe3EQQX2o4lHcei4Wz_rBbDq97Fv1DJvQIDNvIfdKQF12R0cGNpRBHJlySsmGESrAgYMOZkTiADoLO8l5jhW-5Kjfhir-XniEyCcpqPQGgpzm-JVGnyQPK7tz1QfBNOq3eSuOndm0lfGMqH911Mlu7B2ZaZ9XnRDBGg6Px7sZPcwEXA4VsSh2RX7WDnu-LTJOtWoe3Co-hdfVlmbuVxYHZLPChlG_gbbxiO4VZmjno1s6Q3g" alt="暗调咖啡馆" class="w-full h-40 object-cover">
+            </div>
+            <div class="flex flex-col gap-gutter-xs flex-1">
+              <div class="flex items-center justify-between">
+                <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">静物黑金 Walnut</h3>
+                <span class="font-mono text-mono-sm text-tertiary" data-design-text-token="mono-sm">静物</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant text-balance" data-design-text-token="body-sm">压暗背景杂色，强化焦糖与木质温润质感。</p>
+              <div class="grid grid-cols-5 gap-1 h-2 mt-gutter-xs">
+                <span class="rounded-sm bg-tertiary-container"></span>
+                <span class="rounded-sm bg-tertiary"></span>
+                <span class="rounded-sm bg-surface-container-highest"></span>
+                <span class="rounded-sm bg-primary-container"></span>
+                <span class="rounded-sm bg-surface-bright"></span>
+              </div>
+            </div>
+            <footer class="flex items-center justify-between pt-gutter-sm border-t border-outline-variant">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">33³ · 640 次</span>
+              <a href="../color-match-studio/ColorMatchStudio.html" class="px-gutter-md py-1 rounded bg-surface-container-high text-on-surface font-label text-label-sm hover:bg-surface-container-highest" data-design-text-token="label-sm">应用到工作台</a>
+            </footer>
+          </article>
+
+        </div>
+      </main>
+
+      <!-- Right Recipe Inspector -->
+      <aside class="bg-surface-container-low border-l border-outline-variant p-gutter-lg flex flex-col gap-gutter-lg">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">配方详情 · 王家卫暖青调</h2>
+          <span class="font-mono text-mono-sm text-secondary bg-secondary-container px-gutter-sm py-0.5 rounded-full" data-design-text-token="mono-sm">33³ LUT</span>
+        </div>
+
+        <!-- Tone Curve Preview -->
+        <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">影调曲线特征</span>
+          <svg viewBox="0 0 240 120" class="w-full h-32 rounded-sm bg-surface-container-lowest border border-outline-variant" aria-hidden="true">
+            <line x1="0" y1="120" x2="240" y2="0" stroke="#2E323A" stroke-width="1" stroke-dasharray="4 4"></line>
+            <path d="M0 112 C60 105, 95 72, 130 52 C170 30, 200 18, 240 10" fill="none" stroke="#FFB4A3" stroke-width="2"></path>
+            <path d="M0 116 C65 100, 105 78, 140 58 C180 35, 205 22, 240 14" fill="none" stroke="#4FDBCC" stroke-width="1.5" stroke-opacity="0.7"></path>
+          </svg>
+        </div>
+
+        <!-- Recipe Parameters -->
+        <div class="rounded-md bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">核心参数摘要</span>
+          <div class="flex items-center justify-between py-1 border-b border-outline-variant">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">推荐仿色强度</span>
+            <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">85%</span>
+          </div>
+          <div class="flex items-center justify-between py-1 border-b border-outline-variant">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">高光染色</span>
+            <span class="font-mono text-mono-sm text-tertiary tabular-nums" data-design-text-token="mono-sm">琥珀 38° / 24%</span>
+          </div>
+          <div class="flex items-center justify-between py-1 border-b border-outline-variant">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">阴影染色</span>
+            <span class="font-mono text-mono-sm text-secondary tabular-nums" data-design-text-token="mono-sm">青蓝 194° / 32%</span>
+          </div>
+          <div class="flex items-center justify-between py-1">
+            <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">适配相机配置文件</span>
+            <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">sRGB / Log-C</span>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="mt-auto flex flex-col gap-gutter-sm">
+          <a href="../batch-export-manager/BatchExportManager.html" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-xs rounded bg-primary-container text-on-primary-container font-label text-label-lg hover:bg-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">dynamic_feed</span>
+            <span data-design-text-token="label-lg">发送到批量队列</span>
+          </a>
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
+            <span data-design-text-token="label-lg">下载 .cube 文件</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+
+</body></html>

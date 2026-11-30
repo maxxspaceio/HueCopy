@@ -173,7 +173,7 @@ pub fn cube_string(lut: &[u8], size: u32) -> Result<String, LutError> {
     validate_lut(lut, size)?;
     let n = size as usize;
     let mut out = String::with_capacity(64 + n * n * n * 24);
-    writeln!(out, "TITLE \"OpenColorby Look\"").ok();
+    writeln!(out, "TITLE \"HueCopy Look\"").ok();
     writeln!(out, "LUT_3D_SIZE {size}").ok();
     writeln!(out, "DOMAIN_MIN 0.000000 0.000000 0.000000").ok();
     writeln!(out, "DOMAIN_MAX 1.000000 1.000000 1.000000").ok();
@@ -345,7 +345,7 @@ mod tests {
         let lut = identity_lut(size);
         let cube = cube_string(&lut, size).unwrap();
         let lines: Vec<&str> = cube.lines().collect();
-        assert_eq!(lines[0], "TITLE \"OpenColorby Look\"");
+        assert_eq!(lines[0], "TITLE \"HueCopy Look\"");
         assert_eq!(lines[1], "LUT_3D_SIZE 5");
         assert_eq!(lines.len(), 4 + (size * size * size) as usize);
     }

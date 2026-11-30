@@ -1,7 +1,9 @@
 use image::RgbImage;
 use rayon::prelude::*;
 
-use crate::adjust::{apply_adjustments, apply_clarity, Adjustments, LumaBlur};
+use crate::adjust::{
+    apply_adjustments, apply_clarity, apply_grain, skin_weight, Adjustments, LumaBlur,
+};
 use crate::color::quantize;
 use crate::lut::{validate_lut, LutError};
 
@@ -76,13 +78,17 @@ pub fn apply_lut_to_image_adjusted(
                 let output = if strength <= 0.0 {
                     adjusted
                 } else {
+                    let protection =
+                        1.0 - adjustments.skin_protection * skin_weight(adjusted);
+                    let effective = (strength * protection).clamp(0.0, 1.0);
                     let graded = sample_lut(lut, n, adjusted[0], adjusted[1], adjusted[2]);
                     [
-                        adjusted[0] + (graded[0] - adjusted[0]) * strength,
-                        adjusted[1] + (graded[1] - adjusted[1]) * strength,
-                        adjusted[2] + (graded[2] - adjusted[2]) * strength,
+                        adjusted[0] + (graded[0] - adjusted[0]) * effective,
+                        adjusted[1] + (graded[1] - adjusted[1]) * effective,
+                        adjusted[2] + (graded[2] - adjusted[2]) * effective,
                     ]
                 };
+                let output = apply_grain(output, adjustments.grain, column, row_index);
                 pixel[0] = quantize(output[0]);
                 pixel[1] = quantize(output[1]);
                 pixel[2] = quantize(output[2]);

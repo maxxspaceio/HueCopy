@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
+use image::ImageFormat;
 use oc_core::adjust::Adjustments;
 use oc_core::export::apply_lut_to_image_adjusted;
 use oc_core::image_io::{load_rgb_image, make_preview};
@@ -16,8 +17,6 @@ use crate::cache::{ImageCache, StatsCache};
 
 const PREVIEW_MAX_EDGE: u32 = 2400;
 const PREVIEW_QUALITY: u8 = 84;
-#[cfg(not(windows))]
-const EXPORT_QUALITY: u8 = 92;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +47,8 @@ pub struct ExportPhotoRequest {
     pub lut_b64: String,
     pub lut_size: u32,
     pub strength: f32,
+    #[serde(default)]
+    pub quality: Option<u8>,
     #[serde(default)]
     pub adjustments: Adjustments,
 }
@@ -263,10 +264,25 @@ pub async fn export_photo(
             &request.adjustments,
         )
         .map_err(|error| error.to_string())?;
-        #[cfg(windows)]
-        crate::wic_jpeg::save_jpeg(&mut image, &output)?;
-        #[cfg(not(windows))]
-        save_image(&image, &output, EXPORT_QUALITY).map_err(|error| error.to_string())?;
+        let quality = request.quality.unwrap_or(90).clamp(1, 100);
+        let is_png = output
+            .extension()
+            .and_then(|value| value.to_str())
+            .is_some_and(|value| value.eq_ignore_ascii_case("png"));
+        if is_png {
+            image
+                .save_with_format(&output, ImageFormat::Png)
+                .map_err(|error| format!("无法写入 PNG: {error}"))?;
+        } else {
+            #[cfg(windows)]
+            crate::wic_jpeg::save_jpeg_with_quality(
+                &mut image,
+                &output,
+                quality as f32 / 100.0,
+            )?;
+            #[cfg(not(windows))]
+            save_image(&image, &output, quality).map_err(|error| error.to_string())?;
+        }
 
         let bytes = std::fs::metadata(&output)
             .map_err(|error| format!("无法读取导出结果: {error}"))?

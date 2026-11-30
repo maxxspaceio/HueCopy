@@ -23,19 +23,27 @@ export function formatBytes(bytes: number | null | undefined): string {
 }
 
 export function suggestJpegPath(path: string): string {
-  if (path.startsWith("demo://")) return "opencolorby-demo.jpg";
+  if (path.startsWith("demo://")) return "huecopy-demo.jpg";
   const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   const dot = path.lastIndexOf(".");
   const stem = dot > slash ? path.slice(0, dot) : path;
-  return `${stem}-graded.jpg`;
+  return `${stem}_HueCopy.jpg`;
+}
+
+export function suggestPngPath(path: string): string {
+  if (path.startsWith("demo://")) return "huecopy-demo.png";
+  const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const dot = path.lastIndexOf(".");
+  const stem = dot > slash ? path.slice(0, dot) : path;
+  return `${stem}_HueCopy.png`;
 }
 
 export function suggestCubePath(path: string): string {
-  if (path.startsWith("demo://")) return "opencolorby-look.cube";
+  if (path.startsWith("demo://")) return "huecopy-look.cube";
   const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   const dot = path.lastIndexOf(".");
   const stem = dot > slash ? path.slice(0, dot) : path;
-  return `${stem}.cube`;
+  return `${stem}_HueCopy.cube`;
 }
 export function ensureExtension(path: string, extension: string): string {
   const normalized = extension.startsWith(".") ? extension : `.${extension}`;
