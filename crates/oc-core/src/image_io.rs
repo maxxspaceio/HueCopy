@@ -1,10 +1,15 @@
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Cursor, Write};
 use std::path::Path;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use image::{codecs::jpeg::JpegEncoder, DynamicImage, RgbImage};
+use image::{
+    codecs::{jpeg::JpegEncoder, png::PngEncoder, tiff::TiffEncoder},
+    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, RgbImage,
+};
+use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use rayon::prelude::*;
+use serde::Serialize;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImageIoError {
@@ -16,6 +21,10 @@ pub enum ImageIoError {
     Encode(String),
     #[error("unsupported output format: {0}")]
     UnsupportedFormat(String),
+    #[error("invalid ICC profile: {0}")]
+    InvalidIccProfile(String),
+    #[error("invalid export option: {0}")]
+    InvalidOption(String),
 }
 
 #[derive(Debug, Clone)]
@@ -25,12 +34,232 @@ pub struct Preview {
     pub data_url: String,
 }
 
-pub fn load_rgb_image(path: &Path) -> Result<RgbImage, ImageIoError> {
-    let image = image::ImageReader::open(path)?
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OutputColorSpace {
+    #[default]
+    Srgb,
+    DisplayP3,
+}
+
+impl OutputColorSpace {
+    pub fn parse(value: &str) -> Result<Self, ImageIoError> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "srgb" => Ok(Self::Srgb),
+            "display-p3" => Ok(Self::DisplayP3),
+            other => Err(ImageIoError::InvalidOption(format!(
+                "不支持的输出色彩空间: {other}"
+            ))),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Srgb => "srgb",
+            Self::DisplayP3 => "display-p3",
+        }
+    }
+
+    fn profile(self) -> ColorProfile {
+        match self {
+            Self::Srgb => ColorProfile::new_srgb(),
+            Self::DisplayP3 => ColorProfile::new_display_p3(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFormat {
+    Png,
+    Jpeg,
+    Tiff,
+}
+
+impl OutputFormat {
+    pub fn parse(value: &str) -> Result<Self, ImageIoError> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "png" => Ok(Self::Png),
+            "jpg" | "jpeg" => Ok(Self::Jpeg),
+            "tif" | "tiff" => Ok(Self::Tiff),
+            other => Err(ImageIoError::UnsupportedFormat(other.to_string())),
+        }
+    }
+}
+
+/// EXIF fields are omitted from JSON when absent in the source file.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExifMetadata {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera_make: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lens_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub captured_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iso: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aperture: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shutter_speed: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focal_length: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<u32>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadedImage {
+    /// Canonical working pixels: oriented, RGB and converted to sRGB.
+    pub image: RgbImage,
+    pub source_color_space: String,
+    pub has_icc_profile: bool,
+    pub exif: ExifMetadata,
+}
+
+fn profile_color_space(profile: &ColorProfile) -> String {
+    if profile.color_space != DataColorSpace::Rgb {
+        return format!("{:?}", profile.color_space);
+    }
+    let srgb = ColorProfile::new_srgb();
+    let p3 = ColorProfile::new_display_p3();
+    let adobe = ColorProfile::new_adobe_rgb();
+    let primaries_close = |a: &ColorProfile, b: &ColorProfile| {
+        [a.red_colorant, a.green_colorant, a.blue_colorant]
+            .iter()
+            .zip([b.red_colorant, b.green_colorant, b.blue_colorant].iter())
+            .all(|(x, y)| {
+                (x.x - y.x).abs() < 0.002 && (x.y - y.y).abs() < 0.002 && (x.z - y.z).abs() < 0.002
+            })
+    };
+    if primaries_close(profile, &p3) {
+        "Display P3".into()
+    } else if primaries_close(profile, &adobe) {
+        "Adobe RGB".into()
+    } else if primaries_close(profile, &srgb) {
+        "sRGB".into()
+    } else {
+        "RGB (other profile)".into()
+    }
+}
+
+pub fn load_rgb_image_info(path: &Path) -> Result<LoadedImage, ImageIoError> {
+    #[cfg(windows)]
+    if uses_wic_decoder(path) {
+        let image = crate::wic_decode::decode(path).map_err(|error| {
+            ImageIoError::Decode(image::ImageError::IoError(std::io::Error::other(format!(
+                "WIC 无法解码此 HEIC/RAW 文件，请安装对应的 Windows 编解码器: {error}"
+            ))))
+        })?;
+        let exif = read_exif_metadata_from_file(path);
+        // WIC returns the stored pixel grid, so honour the EXIF orientation
+        // exactly like the standard decoder path does.
+        let image = apply_orientation(
+            DynamicImage::ImageRgb8(image),
+            exif.orientation.unwrap_or(1),
+        )
+        .to_rgb8();
+        return Ok(LoadedImage {
+            image,
+            source_color_space: "sRGB (WIC decoded; source profile not verified)".into(),
+            has_icc_profile: false,
+            exif,
+        });
+    }
+    let file = File::open(path)?;
+    let mut decoder = image::ImageReader::new(BufReader::new(file))
         .with_guessed_format()?
-        .decode()?;
-    let orientation = read_exif_orientation(path).unwrap_or(1);
-    Ok(apply_orientation(image, orientation).to_rgb8())
+        .into_decoder()?;
+    let icc_profile = decoder.icc_profile()?;
+    let exif_bytes = decoder.exif_metadata()?;
+    let exif = match &exif_bytes {
+        Some(bytes) => read_exif_metadata(bytes),
+        None => read_exif_metadata_from_file(path),
+    };
+    let orientation = exif
+        .orientation
+        .or_else(|| {
+            decoder
+                .orientation()
+                .ok()
+                .map(|value| u32::from(value.to_exif()))
+        })
+        .unwrap_or(1);
+    let decoded = image::DynamicImage::from_decoder(decoder)?;
+    let oriented = apply_orientation(decoded, orientation);
+    let mut image = oriented.to_rgb8();
+
+    let has_icc_profile = icc_profile.is_some();
+    let source_color_space = match &icc_profile {
+        Some(bytes) => {
+            let profile = ColorProfile::new_from_slice(bytes)
+                .map_err(|error| ImageIoError::InvalidIccProfile(error.to_string()))?;
+            let label = profile_color_space(&profile);
+            if profile.color_space == DataColorSpace::Rgb {
+                convert_rgb(&mut image, &profile, &ColorProfile::new_srgb())?;
+            } else if profile.color_space == DataColorSpace::Cmyk {
+                return Err(ImageIoError::InvalidIccProfile(
+                    "CMYK ICC 转换暂不支持；请先转换为 RGB TIFF/JPEG".into(),
+                ));
+            }
+            label
+        }
+        None => match oriented.color() {
+            image::ColorType::L8 | image::ColorType::La8 => "Grayscale (assumed sRGB)".into(),
+            _ => "sRGB (assumed; no ICC profile)".into(),
+        },
+    };
+    Ok(LoadedImage {
+        image,
+        source_color_space,
+        has_icc_profile,
+        exif,
+    })
+}
+
+pub fn load_rgb_image(path: &Path) -> Result<RgbImage, ImageIoError> {
+    Ok(load_rgb_image_info(path)?.image)
+}
+
+#[cfg(windows)]
+fn uses_wic_decoder(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|value| value.to_str())
+            .map(|value| value.to_ascii_lowercase())
+            .as_deref(),
+        Some(
+            "heic" | "heif" | "raw" | "dng" | "cr2" | "cr3" | "nef" | "arw" | "raf" | "orf" | "rw2"
+        )
+    )
+}
+
+fn convert_rgb(
+    image: &mut RgbImage,
+    source: &ColorProfile,
+    destination: &ColorProfile,
+) -> Result<(), ImageIoError> {
+    let transform = source
+        .create_transform_8bit(
+            Layout::Rgb,
+            destination,
+            Layout::Rgb,
+            TransformOptions {
+                // ICC TRC tags are authoritative; some CICP transfer codes are
+                // interpreted differently by the fast CICP path.
+                allow_use_cicp_transfer: false,
+                ..TransformOptions::default()
+            },
+        )
+        .map_err(|error| ImageIoError::InvalidIccProfile(error.to_string()))?;
+    let mut transformed = vec![0u8; image.as_raw().len()];
+    transform
+        .transform(image.as_raw(), &mut transformed)
+        .map_err(|error| ImageIoError::InvalidIccProfile(error.to_string()))?;
+    *image = RgbImage::from_raw(image.width(), image.height(), transformed)
+        .ok_or_else(|| ImageIoError::InvalidIccProfile("转换缓冲区尺寸无效".into()))?;
+    Ok(())
 }
 
 pub fn make_preview(
@@ -144,44 +373,252 @@ pub fn save_image(img: &RgbImage, path: &Path, jpeg_quality: u8) -> Result<(), I
         .and_then(|value| value.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-
-    match extension.as_str() {
-        "jpg" | "jpeg" => {
-            let file = File::create(path)?;
-            let mut writer = BufWriter::new(file);
-            let mut encoder =
-                JpegEncoder::new_with_quality(&mut writer, jpeg_quality.clamp(1, 100));
-            encoder
-                .encode(
-                    img.as_raw(),
-                    img.width(),
-                    img.height(),
-                    image::ExtendedColorType::Rgb8,
-                )
-                .map_err(|error| ImageIoError::Encode(error.to_string()))?;
-            writer.flush()?;
-        }
-        "png" => {
-            img.save_with_format(path, image::ImageFormat::Png)
-                .map_err(|error| ImageIoError::Encode(error.to_string()))?;
-        }
-        "webp" => {
-            img.save_with_format(path, image::ImageFormat::WebP)
-                .map_err(|error| ImageIoError::Encode(error.to_string()))?;
-        }
-        other => return Err(ImageIoError::UnsupportedFormat(other.to_string())),
+    if extension == "webp" {
+        return img
+            .save_with_format(path, image::ImageFormat::WebP)
+            .map_err(|error| ImageIoError::Encode(error.to_string()));
     }
+    let format = OutputFormat::parse(&extension)?;
+    save_color_managed_image(img, path, format, OutputColorSpace::Srgb, 8, jpeg_quality)
+}
 
+/// Converts canonical 8-bit sRGB working pixels into the requested output space
+/// and embeds that space's ICC profile. TIFF 16-bit stores each 8-bit sample in
+/// both bytes (value << 8); it is a 16-bit container, not a 16-bit processing pipeline.
+pub fn save_color_managed_image(
+    img: &RgbImage,
+    path: &Path,
+    format: OutputFormat,
+    color_space: OutputColorSpace,
+    bit_depth: u8,
+    quality: u8,
+) -> Result<(), ImageIoError> {
+    if !matches!(bit_depth, 8 | 16) {
+        return Err(ImageIoError::InvalidOption("位深度必须为 8 或 16".into()));
+    }
+    if format != OutputFormat::Tiff && bit_depth != 8 {
+        return Err(ImageIoError::InvalidOption(
+            "只有 TIFF 支持 16-bit 输出".into(),
+        ));
+    }
+    if img.width() == 0 || img.height() == 0 {
+        return Err(ImageIoError::InvalidOption("图像尺寸不能为零".into()));
+    }
+    let profile = color_space.profile();
+    let icc = profile
+        .encode()
+        .map_err(|error| ImageIoError::InvalidIccProfile(error.to_string()))?;
+    let mut image = img.clone();
+    if color_space != OutputColorSpace::Srgb {
+        convert_rgb(&mut image, &ColorProfile::new_srgb(), &profile)?;
+    }
+    let file = File::create(path)?;
+    let mut writer = BufWriter::new(file);
+    let result = match (format, bit_depth) {
+        (OutputFormat::Png, 8) => encode_png(&image, &icc, &mut writer),
+        (OutputFormat::Jpeg, 8) => encode_jpeg_with_icc(&image, quality, &icc, &mut writer),
+        (OutputFormat::Tiff, 8) => encode_tiff(&image, 8, &icc, &mut writer),
+        (OutputFormat::Tiff, 16) => encode_tiff(&image, 16, &icc, &mut writer),
+        _ => unreachable!("validated format and bit-depth combination"),
+    };
+    result?;
+    writer.flush()?;
     Ok(())
 }
 
-fn read_exif_orientation(path: &Path) -> Option<u32> {
-    let file = File::open(path).ok()?;
+fn encode_png(image: &RgbImage, icc: &[u8], writer: &mut impl Write) -> Result<(), ImageIoError> {
+    let mut encoder = PngEncoder::new_with_quality(
+        writer,
+        image::codecs::png::CompressionType::Default,
+        image::codecs::png::FilterType::Adaptive,
+    );
+    encoder
+        .set_icc_profile(icc.to_vec())
+        .map_err(|error| ImageIoError::Encode(error.to_string()))?;
+    encoder
+        .write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            ExtendedColorType::Rgb8,
+        )
+        .map_err(|error| ImageIoError::Encode(error.to_string()))
+}
+
+fn encode_jpeg_with_icc(
+    image: &RgbImage,
+    quality: u8,
+    icc: &[u8],
+    writer: &mut impl Write,
+) -> Result<(), ImageIoError> {
+    let mut encoder = JpegEncoder::new_with_quality(writer, quality.clamp(1, 100));
+    encoder
+        .set_icc_profile(icc.to_vec())
+        .map_err(|error| ImageIoError::Encode(error.to_string()))?;
+    encoder
+        .encode(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            ExtendedColorType::Rgb8,
+        )
+        .map_err(|error| ImageIoError::Encode(error.to_string()))
+}
+
+fn encode_tiff(
+    image: &RgbImage,
+    bit_depth: u8,
+    icc: &[u8],
+    writer: &mut impl Write,
+) -> Result<(), ImageIoError> {
+    let mut output = Cursor::new(Vec::new());
+    let mut encoder = TiffEncoder::new(&mut output);
+    encoder
+        .set_icc_profile(icc.to_vec())
+        .map_err(|error| ImageIoError::Encode(error.to_string()))?;
+    let (width, height) = image.dimensions();
+    let result = if bit_depth == 16 {
+        let raw: Vec<u8> = image
+            .as_raw()
+            .iter()
+            .flat_map(|sample| [*sample, *sample])
+            .collect();
+        encoder.write_image(&raw, width, height, ExtendedColorType::Rgb16)
+    } else {
+        encoder.write_image(image.as_raw(), width, height, ExtendedColorType::Rgb8)
+    };
+    result.map_err(|error| ImageIoError::Encode(error.to_string()))?;
+    writer
+        .write_all(output.get_ref())
+        .map_err(|error| ImageIoError::Encode(error.to_string()))
+}
+
+/// Rough preflight estimate, not a prediction of encoded size. JPEG assumes
+/// 4:2:2 and quality-dependent bits/pixel; PNG assumes typical photographic
+/// entropy; TIFF uses uncompressed sample storage plus a small metadata margin.
+pub fn estimate_output_bytes(
+    width: u32,
+    height: u32,
+    format: &str,
+    quality: u8,
+    bit_depth: u8,
+) -> Result<u64, ImageIoError> {
+    let format = OutputFormat::parse(format)?;
+    let pixels = u64::from(width)
+        .checked_mul(u64::from(height))
+        .filter(|_| width > 0 && height > 0)
+        .ok_or_else(|| ImageIoError::InvalidOption("图像尺寸无效或溢出".into()))?;
+    let quality = quality.clamp(1, 100) as f64 / 100.0;
+    let bytes_per_pixel = match (format, bit_depth) {
+        (OutputFormat::Png, 8) => 1.5,
+        (OutputFormat::Jpeg, 8) => 0.18 + 1.7 * quality * quality,
+        (OutputFormat::Tiff, 8 | 16) => 3.0 * f64::from(bit_depth) / 8.0,
+        _ => {
+            return Err(ImageIoError::InvalidOption(
+                "只有 TIFF 支持 16-bit 输出".into(),
+            ))
+        }
+    };
+    let raw_bytes = pixels
+        .checked_mul((bytes_per_pixel * 3.0).ceil() as u64)
+        .ok_or_else(|| ImageIoError::InvalidOption("图像尺寸溢出".into()))?;
+    usize::try_from(raw_bytes).map_err(|_| ImageIoError::InvalidOption("图像尺寸溢出".into()))?;
+    Ok((pixels as f64 * bytes_per_pixel + 4096.0).ceil() as u64)
+}
+
+fn exif_field<T>(
+    exif: &exif::Exif,
+    tag: exif::Tag,
+    context: exif::In,
+    get: impl Fn(&exif::Value) -> Option<T>,
+) -> Option<T> {
+    let field = exif
+        .get_field(tag, context)
+        .or_else(|| exif.fields().find(|field| field.tag == tag))?;
+    get(&field.value)
+}
+
+fn exif_text(exif: &exif::Exif, tag: exif::Tag) -> Option<String> {
+    exif_field(exif, tag, exif::In::PRIMARY, |value| match value {
+        exif::Value::Ascii(parts) => parts
+            .first()
+            .map(|part| String::from_utf8_lossy(part).trim().to_string())
+            .filter(|text| !text.is_empty()),
+        _ => None,
+    })
+}
+
+fn read_exif_metadata(bytes: &[u8]) -> ExifMetadata {
+    let mut cursor = Cursor::new(bytes);
+    let reader = exif::Reader::new();
+    let exif = match reader.read_from_container(&mut cursor) {
+        // Decoder-provided EXIF is a raw TIFF block, not a JPEG APP1 container.
+        Ok(value) => value,
+        Err(_) => match reader.read_raw(bytes.to_vec()) {
+            Ok(value) => value,
+            Err(_) => return ExifMetadata::default(),
+        },
+    };
+    metadata_from_exif(&exif)
+}
+
+fn read_exif_metadata_from_file(path: &Path) -> ExifMetadata {
+    let Ok(file) = File::open(path) else {
+        return ExifMetadata::default();
+    };
     let mut reader = BufReader::new(file);
-    let exif = exif::Reader::new().read_from_container(&mut reader).ok()?;
-    exif.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?
-        .value
-        .get_uint(0)
+    let Ok(exif) = exif::Reader::new().read_from_container(&mut reader) else {
+        return ExifMetadata::default();
+    };
+    metadata_from_exif(&exif)
+}
+
+fn metadata_from_exif(exif: &exif::Exif) -> ExifMetadata {
+    let number = |tag| {
+        exif_field(exif, tag, exif::In::PRIMARY, |value| value.get_uint(0)).map(|value| value)
+    };
+    let rational = |tag| {
+        exif_field(exif, tag, exif::In::PRIMARY, |value| {
+            let (num, denom) = match value {
+                exif::Value::Rational(items) => {
+                    let item = items.first()?;
+                    (f64::from(item.num), f64::from(item.denom))
+                }
+                exif::Value::SRational(items) => {
+                    let item = items.first()?;
+                    (f64::from(item.num), f64::from(item.denom))
+                }
+                _ => return None,
+            };
+            if denom == 0.0 {
+                return None;
+            }
+            let ratio = num / denom;
+            ratio.is_finite().then_some(ratio as f32)
+        })
+    };
+    ExifMetadata {
+        camera_make: exif_text(exif, exif::Tag::Make),
+        camera_model: exif_text(exif, exif::Tag::Model),
+        lens_model: exif_text(exif, exif::Tag::LensModel),
+        captured_at: exif_field(
+            exif,
+            exif::Tag::DateTimeOriginal,
+            exif::In::PRIMARY,
+            |value| match value {
+                exif::Value::Ascii(parts) => parts
+                    .first()
+                    .map(|part| String::from_utf8_lossy(part).trim().to_string())
+                    .filter(|text| !text.is_empty()),
+                _ => None,
+            },
+        ),
+        iso: number(exif::Tag::PhotographicSensitivity).or_else(|| number(exif::Tag::ISOSpeed)),
+        aperture: rational(exif::Tag::FNumber),
+        shutter_speed: rational(exif::Tag::ExposureTime),
+        focal_length: rational(exif::Tag::FocalLength),
+        orientation: number(exif::Tag::Orientation),
+    }
 }
 
 fn apply_orientation(image: DynamicImage, orientation: u32) -> DynamicImage {
@@ -221,7 +658,9 @@ mod tests {
         let img = RgbImage::from_raw(
             3,
             2,
-            vec![0, 0, 0, 30, 30, 30, 60, 60, 60, 90, 90, 90, 120, 120, 120, 150, 150, 150],
+            vec![
+                0, 0, 0, 30, 30, 30, 60, 60, 60, 90, 90, 90, 120, 120, 120, 150, 150, 150,
+            ],
         )
         .unwrap();
         let resized = resize_to_max(&img, 2);
@@ -236,5 +675,256 @@ mod tests {
         let preview = make_preview(&img, 32, 80).unwrap();
         assert_eq!((preview.width, preview.height), (32, 16));
         assert!(preview.data_url.starts_with("data:image/jpeg;base64,"));
+    }
+
+    fn test_dir(label: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("oc-image-io-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn file_contains(path: &Path, needle: &[u8]) -> bool {
+        std::fs::read(path)
+            .unwrap()
+            .windows(needle.len())
+            .any(|window| window == needle)
+    }
+
+    fn embedded_icc(path: &Path) -> Vec<u8> {
+        let mut decoder = image::ImageReader::open(path)
+            .unwrap()
+            .with_guessed_format()
+            .unwrap()
+            .into_decoder()
+            .unwrap();
+        decoder.icc_profile().unwrap().unwrap()
+    }
+
+    #[test]
+    fn import_converts_display_p3_to_srgb_and_reports_source_profile() {
+        let dir = test_dir("p3-import");
+        let path = dir.join("source.png");
+        let profile = ColorProfile::new_display_p3();
+        let pixels = RgbImage::from_pixel(4, 3, Rgb([200, 100, 50]));
+        let file = File::create(&path).unwrap();
+        let mut encoder = PngEncoder::new(file);
+        encoder.set_icc_profile(profile.encode().unwrap()).unwrap();
+        encoder
+            .write_image(pixels.as_raw(), 4, 3, ExtendedColorType::Rgb8)
+            .unwrap();
+
+        let loaded = load_rgb_image_info(&path).unwrap();
+        assert_eq!(loaded.source_color_space, "Display P3");
+        assert!(loaded.has_icc_profile);
+        let embedded_profile = ColorProfile::new_from_slice(&embedded_icc(&path)).unwrap();
+        let transform = embedded_profile
+            .create_transform_8bit(
+                Layout::Rgb,
+                &ColorProfile::new_srgb(),
+                Layout::Rgb,
+                TransformOptions {
+                    allow_use_cicp_transfer: false,
+                    ..TransformOptions::default()
+                },
+            )
+            .unwrap();
+        let mut expected = [200u8, 100, 50];
+        transform
+            .transform(&[200u8, 100, 50], &mut expected)
+            .unwrap();
+        assert_eq!(&expected, &[215, 93, 31]);
+        let actual = loaded.image.get_pixel(0, 0);
+        for channel in 0..3 {
+            assert!(
+                (actual[channel] as i16 - expected[channel] as i16).abs() <= 1,
+                "channel {channel}: actual {:?}, expected {:?}",
+                actual,
+                expected
+            );
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn untagged_import_is_reported_as_assumed_srgb() {
+        let dir = test_dir("untagged");
+        let path = dir.join("source.png");
+        RgbImage::from_pixel(2, 2, Rgb([1, 2, 3]))
+            .save(&path)
+            .unwrap();
+        let loaded = load_rgb_image_info(&path).unwrap();
+        assert!(!loaded.has_icc_profile);
+        assert!(loaded.source_color_space.contains("no ICC"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn malformed_icc_fails_clearly() {
+        let dir = test_dir("bad-icc");
+        let path = dir.join("source.png");
+        let file = File::create(&path).unwrap();
+        let mut encoder = PngEncoder::new(file);
+        encoder
+            .set_icc_profile(b"not an ICC profile".to_vec())
+            .unwrap();
+        encoder
+            .write_image(&[0, 0, 0], 1, 1, ExtendedColorType::Rgb8)
+            .unwrap();
+        let error = load_rgb_image(&path).unwrap_err().to_string();
+        assert!(error.contains("ICC"), "{error}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn exif_metadata_is_read_and_orientation_is_applied() {
+        let dir = test_dir("exif");
+        let path = dir.join("source.png");
+        let exif = exif::experimental::Writer::new();
+        let field = |tag, value| exif::Field {
+            tag,
+            ifd_num: exif::In::PRIMARY,
+            value,
+        };
+        let fields = [
+            field(
+                exif::Tag::Make,
+                exif::Value::Ascii(vec![b"Test Cam".to_vec()]),
+            ),
+            field(
+                exif::Tag::Model,
+                exif::Value::Ascii(vec![b"Model 1".to_vec()]),
+            ),
+            field(
+                exif::Tag::LensModel,
+                exif::Value::Ascii(vec![b"Lens 2".to_vec()]),
+            ),
+            field(
+                exif::Tag::DateTimeOriginal,
+                exif::Value::Ascii(vec![b"2026:12:01 10:20:30".to_vec()]),
+            ),
+            field(
+                exif::Tag::PhotographicSensitivity,
+                exif::Value::Long(vec![200]),
+            ),
+            field(
+                exif::Tag::FNumber,
+                exif::Value::Rational(vec![exif::Rational { num: 28, denom: 10 }]),
+            ),
+            field(
+                exif::Tag::ExposureTime,
+                exif::Value::Rational(vec![exif::Rational { num: 1, denom: 250 }]),
+            ),
+            field(
+                exif::Tag::FocalLength,
+                exif::Value::Rational(vec![exif::Rational { num: 50, denom: 1 }]),
+            ),
+            field(exif::Tag::Orientation, exif::Value::Long(vec![6])),
+        ];
+        let mut writer = exif;
+        for field in &fields {
+            writer.push_field(field);
+        }
+        let mut raw = Vec::new();
+        writer.write(&mut Cursor::new(&mut raw), true).unwrap();
+        let file = File::create(&path).unwrap();
+        let mut encoder = PngEncoder::new(file);
+        encoder.set_exif_metadata(raw).unwrap();
+        encoder
+            .write_image(&[1, 2, 3, 4, 5, 6], 2, 1, ExtendedColorType::Rgb8)
+            .unwrap();
+
+        let loaded = load_rgb_image_info(&path).unwrap();
+        assert_eq!(loaded.image.dimensions(), (1, 2));
+        assert_eq!(loaded.image.get_pixel(0, 0), &Rgb([1, 2, 3]));
+        assert_eq!(loaded.image.get_pixel(0, 1), &Rgb([4, 5, 6]));
+        let exif = loaded.exif;
+        assert_eq!(exif.camera_make.as_deref(), Some("Test Cam"));
+        assert_eq!(exif.camera_model.as_deref(), Some("Model 1"));
+        assert_eq!(exif.lens_model.as_deref(), Some("Lens 2"));
+        assert_eq!(exif.captured_at.as_deref(), Some("2026:12:01 10:20:30"));
+        assert_eq!(exif.iso, Some(200));
+        assert!((exif.aperture.unwrap() - 2.8).abs() < 1e-5);
+        assert!((exif.shutter_speed.unwrap() - 0.004).abs() < 1e-5);
+        assert_eq!(exif.focal_length, Some(50.0));
+        assert_eq!(exif.orientation, Some(6));
+        let empty = ExifMetadata::default();
+        assert!(empty.camera_make.is_none() && empty.orientation.is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn png_and_jpeg_exports_embed_target_icc() {
+        let dir = test_dir("export-icc");
+        let image = RgbImage::from_fn(16, 8, |x, y| Rgb([(x * 12) as u8, (y * 24) as u8, 100]));
+        for (format, extension) in [(OutputFormat::Png, "png"), (OutputFormat::Jpeg, "jpg")] {
+            for color_space in [OutputColorSpace::Srgb, OutputColorSpace::DisplayP3] {
+                let path = dir.join(format!("out-{}.{extension}", color_space.as_str()));
+                save_color_managed_image(&image, &path, format, color_space, 8, 90).unwrap();
+                let profile = ColorProfile::new_from_slice(&embedded_icc(&path)).unwrap();
+                assert_eq!(
+                    profile_color_space(&profile),
+                    match color_space {
+                        OutputColorSpace::Srgb => "sRGB",
+                        OutputColorSpace::DisplayP3 => "Display P3",
+                    }
+                );
+            }
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn tiff_16_writes_real_16_bit_samples_and_icc() {
+        let dir = test_dir("tiff16");
+        let path = dir.join("out.tiff");
+        let image = RgbImage::from_pixel(2, 2, Rgb([128, 64, 255]));
+        save_color_managed_image(
+            &image,
+            &path,
+            OutputFormat::Tiff,
+            OutputColorSpace::Srgb,
+            16,
+            90,
+        )
+        .unwrap();
+        let decoded = image::open(&path).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::Rgb16);
+        assert_eq!(
+            decoded.to_rgb16().into_raw(),
+            vec![
+                0x8080, 0x4040, 0xffff, 0x8080, 0x4040, 0xffff, 0x8080, 0x4040, 0xffff, 0x8080,
+                0x4040, 0xffff
+            ]
+        );
+        let profile = ColorProfile::new_srgb().encode().unwrap();
+        assert!(
+            file_contains(&path, &profile),
+            "sRGB ICC profile must be embedded in TIFF"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn export_options_and_size_estimate_are_validated() {
+        let image = RgbImage::new(2, 2);
+        assert!(save_color_managed_image(
+            &image,
+            Path::new("unused.jpg"),
+            OutputFormat::Jpeg,
+            OutputColorSpace::Srgb,
+            16,
+            90
+        )
+        .is_err());
+        assert!(estimate_output_bytes(100, 100, "jpeg", 90, 16).is_err());
+        let low = estimate_output_bytes(1000, 500, "jpeg", 30, 8).unwrap();
+        let high = estimate_output_bytes(1000, 500, "jpeg", 95, 8).unwrap();
+        assert!(high > low);
+        assert_eq!(
+            estimate_output_bytes(100, 100, "tiff", 90, 16).unwrap(),
+            64096
+        );
+        assert!(estimate_output_bytes(u32::MAX, u32::MAX, "png", 90, 8).is_err());
     }
 }

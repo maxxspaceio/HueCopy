@@ -13,6 +13,7 @@ import type {
   GalleryPhoto,
   ImportedImage,
   LookItem,
+  OutputColorSpace,
 } from "../../lib/api";
 import { formatMs, fileName } from "../../lib/format";
 import { usePalette } from "../../lib/palette";
@@ -33,6 +34,8 @@ interface StudioWorkspaceProps {
   busyLabel: string | null;
   exportFormat: ExportFormat;
   exportQuality: number;
+  exportColorSpace: OutputColorSpace;
+  exportBitDepth: 8 | 16;
   sample: ImageData | null;
   matchMs: number | null;
   importMs: number | null;
@@ -64,6 +67,8 @@ interface StudioWorkspaceProps {
   onImportCube: () => void;
   onExportFormatChange: (format: ExportFormat) => void;
   onExportQualityChange: (quality: number) => void;
+  onExportColorSpaceChange: (colorSpace: OutputColorSpace) => void;
+  onExportBitDepthChange: (bitDepth: 8 | 16) => void;
   onNavigateLibrary: () => void;
   onFitScale: (scale: number) => void;
   onError: (message: string) => void;
@@ -87,6 +92,8 @@ export default function StudioWorkspace(props: StudioWorkspaceProps) {
     busyLabel,
     exportFormat,
     exportQuality,
+    exportColorSpace,
+    exportBitDepth,
     sample,
     matchMs,
     importMs,
@@ -432,6 +439,50 @@ export default function StudioWorkspace(props: StudioWorkspaceProps) {
                   可继续在「光影微调」中叠加手动调整。
                 </p>
               </div>
+
+              {photo && (
+                <div className="panel">
+                  <span className="settings-label">原图信息</span>
+                  <div className="detail-row">
+                    <span>源色彩空间</span>
+                    <span className="mono-sm">
+                      {photo.sourceColorSpace ?? "sRGB"}
+                      {photo.hasIccProfile ? " · ICC" : ""}
+                    </span>
+                  </div>
+                  {photo.exif?.cameraModel && (
+                    <div className="detail-row">
+                      <span>相机</span>
+                      <span className="mono-sm">
+                        {[photo.exif.cameraMake, photo.exif.cameraModel].filter(Boolean).join(" ")}
+                      </span>
+                    </div>
+                  )}
+                  {photo.exif?.lensModel && (
+                    <div className="detail-row">
+                      <span>镜头</span>
+                      <span className="mono-sm">{photo.exif.lensModel}</span>
+                    </div>
+                  )}
+                  {photo.exif?.capturedAt && (
+                    <div className="detail-row">
+                      <span>拍摄时间</span>
+                      <span className="mono-sm">{photo.exif.capturedAt}</span>
+                    </div>
+                  )}
+                  <div className="detail-row">
+                    <span>拍摄参数</span>
+                    <span className="mono-sm">
+                      {[
+                        photo.exif?.iso ? `ISO ${photo.exif.iso}` : null,
+                        photo.exif?.aperture ? `f/${photo.exif.aperture}` : null,
+                        photo.exif?.shutterSpeed ? `${photo.exif.shutterSpeed}s` : null,
+                        photo.exif?.focalLength ? `${photo.exif.focalLength}mm` : null,
+                      ].filter(Boolean).join(" · ") || "无 EXIF 数据"}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -472,8 +523,58 @@ export default function StudioWorkspace(props: StudioWorkspaceProps) {
                   >
                     PNG
                   </button>
+                  <button
+                    type="button"
+                    className={exportFormat === "tiff" ? "is-active" : ""}
+                    onClick={() => props.onExportFormatChange("tiff")}
+                  >
+                    TIFF
+                  </button>
                 </div>
               </div>
+
+              <div className="settings-group">
+                <span className="settings-label">输出色彩空间</span>
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={exportColorSpace === "srgb" ? "is-active" : ""}
+                    onClick={() => props.onExportColorSpaceChange("srgb")}
+                  >
+                    sRGB
+                  </button>
+                  <button
+                    type="button"
+                    className={exportColorSpace === "display-p3" ? "is-active" : ""}
+                    onClick={() => props.onExportColorSpaceChange("display-p3")}
+                  >
+                    Display P3
+                  </button>
+                </div>
+              </div>
+
+              {exportFormat === "tiff" && (
+                <div className="settings-group">
+                  <span className="settings-label">TIFF 位深</span>
+                  <div className="segmented">
+                    <button
+                      type="button"
+                      className={exportBitDepth === 8 ? "is-active" : ""}
+                      onClick={() => props.onExportBitDepthChange(8)}
+                    >
+                      8-bit
+                    </button>
+                    <button
+                      type="button"
+                      className={exportBitDepth === 16 ? "is-active" : ""}
+                      onClick={() => props.onExportBitDepthChange(16)}
+                    >
+                      16-bit
+                    </button>
+                  </div>
+                  <span className="body-sm muted">16-bit TIFF 使用 8-bit 调色结果写入 16-bit 容器。</span>
+                </div>
+              )}
 
               <Slider
                 label="JPEG 质量"
@@ -484,7 +585,7 @@ export default function StudioWorkspace(props: StudioWorkspaceProps) {
                 tone="amber"
                 format={(value) => `${Math.round(value)}`}
                 onChange={(value) => props.onExportQualityChange(value)}
-                disabled={exportFormat === "png"}
+                disabled={exportFormat !== "jpg"}
               />
 
               <div className="lut-card">

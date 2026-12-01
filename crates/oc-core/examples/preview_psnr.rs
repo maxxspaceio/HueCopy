@@ -12,8 +12,14 @@ use oc_core::stats::compute_stats;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let target = PathBuf::from(args.next().expect("usage: preview_psnr <target> <reference> [strength] [exported.jpg]"));
-    let reference = PathBuf::from(args.next().expect("usage: preview_psnr <target> <reference> [strength] [exported.jpg]"));
+    let target = PathBuf::from(
+        args.next()
+            .expect("usage: preview_psnr <target> <reference> [strength] [exported.jpg]"),
+    );
+    let reference = PathBuf::from(
+        args.next()
+            .expect("usage: preview_psnr <target> <reference> [strength] [exported.jpg]"),
+    );
     let strength: f32 = args
         .next()
         .map(|value| value.parse().expect("strength is a number"))
@@ -33,7 +39,8 @@ fn main() {
     let preview_decoded = image::load_from_memory(&preview_jpeg)
         .expect("decode preview")
         .to_rgb8();
-    let preview = apply_lut_to_image(preview_decoded, &lut, lut_size, strength).expect("preview lut");
+    let preview =
+        apply_lut_to_image(preview_decoded, &lut, lut_size, strength).expect("preview lut");
     let preview_clean =
         apply_lut_to_image(small.clone(), &lut, lut_size, strength).expect("preview lut clean");
 
@@ -41,11 +48,17 @@ fn main() {
     let export_small = match &exported {
         Some(path) => {
             let file = image::open(path).expect("decode exported jpeg").to_rgb8();
-            println!("export source: {} ({}x{})", path.display(), file.width(), file.height());
+            println!(
+                "export source: {} ({}x{})",
+                path.display(),
+                file.width(),
+                file.height()
+            );
             resize_to_max(&file, 2400)
         }
         None => {
-            let styled = apply_lut_to_image(target_image.clone(), &lut, lut_size, strength).expect("export lut");
+            let styled = apply_lut_to_image(target_image.clone(), &lut, lut_size, strength)
+                .expect("export lut");
             let bytes = encode_jpeg(&styled, 95).expect("encode export");
             let decoded = image::load_from_memory(&bytes)
                 .expect("decode export")
@@ -60,14 +73,24 @@ fn main() {
         "preview and export sizes differ"
     );
 
-    let styled_full = apply_lut_to_image(target_image, &lut, lut_size, strength).expect("order lut");
+    let styled_full =
+        apply_lut_to_image(target_image, &lut, lut_size, strength).expect("order lut");
     let order_only = resize_to_max(&styled_full, 2400);
-    println!("diag: scale-order only      {:.2} dB", psnr(&preview_clean, &order_only));
-    println!("diag: preview q84 jpeg       {:.2} dB", psnr(&preview, &preview_clean));
+    println!(
+        "diag: scale-order only      {:.2} dB",
+        psnr(&preview_clean, &order_only)
+    );
+    println!(
+        "diag: preview q84 jpeg       {:.2} dB",
+        psnr(&preview, &preview_clean)
+    );
     for quality in [90u8, 92, 95] {
         let bytes = encode_jpeg(&small, quality).expect("encode preview probe");
-        let decoded = image::load_from_memory(&bytes).expect("decode preview probe").to_rgb8();
-        let styled = apply_lut_to_image(decoded, &lut, lut_size, strength).expect("preview probe lut");
+        let decoded = image::load_from_memory(&bytes)
+            .expect("decode preview probe")
+            .to_rgb8();
+        let styled =
+            apply_lut_to_image(decoded, &lut, lut_size, strength).expect("preview probe lut");
         println!(
             "diag: preview q{quality} jpeg       {:.2} dB (vs clean {:.2} dB)",
             psnr(&styled, &preview_clean),

@@ -133,7 +133,10 @@ fn main() {
     println!("build 33^3 LUT    {lut_ms:.1} ms");
     println!("export decode     {export_decode_ms:.1} ms");
     println!("apply LUT         {apply_ms:.1} ms");
-    println!("encode JPEG       {encode_ms:.1} ms ({} bytes)", bytes.len());
+    println!(
+        "encode JPEG       {encode_ms:.1} ms ({} bytes)",
+        bytes.len()
+    );
     println!(
         "encode JPEG q90   {encode90_ms:.1} ms ({} bytes)",
         bytes90.len()

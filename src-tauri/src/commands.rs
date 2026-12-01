@@ -2,12 +2,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use image::ImageFormat;
 use oc_core::adjust::Adjustments;
 use oc_core::export::apply_lut_to_image_adjusted;
-use oc_core::image_io::{load_rgb_image, make_preview};
-#[cfg(not(windows))]
-use oc_core::image_io::save_image;
+use oc_core::image_io::{
+    load_rgb_image, load_rgb_image_info, make_preview, save_color_managed_image, ExifMetadata,
+    OutputColorSpace, OutputFormat,
+};
 use oc_core::lut::{build_match_lut, parse_cube, validate_lut, write_cube, DEFAULT_LUT_SIZE};
 use oc_core::stats::{compute_stats, ImageStats};
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,10 @@ pub struct ImportedImageDto {
     pub preview_width: u32,
     pub preview_height: u32,
     pub elapsed_ms: u64,
+    /// "sRGB", "Display P3", "Adobe RGB", or a generic profile label.
+    pub source_color_space: String,
+    pub has_icc_profile: bool,
+    pub exif: ExifMetadata,
 }
 
 #[derive(Debug, Serialize)]
@@ -49,8 +53,42 @@ pub struct ExportPhotoRequest {
     pub strength: f32,
     #[serde(default)]
     pub quality: Option<u8>,
+    /// Defaults to the output file extension for backwards compatibility.
+    #[serde(default)]
+    pub format: Option<String>,
+    #[serde(default = "default_color_space")]
+    pub color_space: String,
+    #[serde(default)]
+    pub bit_depth: u8,
     #[serde(default)]
     pub adjustments: Adjustments,
+}
+
+fn default_color_space() -> String {
+    "srgb".into()
+}
+
+impl ExportPhotoRequest {
+    fn output_format(&self) -> Result<OutputFormat, String> {
+        match self.format.as_deref() {
+            Some(value) => OutputFormat::parse(value).map_err(|error| error.to_string()),
+            None => {
+                let extension = Path::new(&self.output_path)
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or_default();
+                OutputFormat::parse(extension).map_err(|error| error.to_string())
+            }
+        }
+    }
+
+    fn bit_depth(&self) -> u8 {
+        if self.bit_depth == 0 {
+            8
+        } else {
+            self.bit_depth
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -91,8 +129,9 @@ pub async fn import_image(
         move || -> Result<(ImportedImageDto, ImageStats, image::RgbImage), String> {
             let started = Instant::now();
             let source = PathBuf::from(&path);
-            let image =
-                load_rgb_image(&source).map_err(|error| format!("无法读取图片: {error}"))?;
+            let loaded =
+                load_rgb_image_info(&source).map_err(|error| format!("无法读取图片: {error}"))?;
+            let image = loaded.image;
 
             // Stats are cheap next to preview encoding, so overlap them.
             let (preview, stats) = std::thread::scope(|scope| {
@@ -111,6 +150,9 @@ pub async fn import_image(
                     preview_width: preview.width,
                     preview_height: preview.height,
                     elapsed_ms: started.elapsed().as_millis() as u64,
+                    source_color_space: loaded.source_color_space,
+                    has_icc_profile: loaded.has_icc_profile,
+                    exif: loaded.exif,
                 },
                 stats,
                 image,
@@ -256,7 +298,7 @@ pub async fn export_photo(
         };
         let width = image.width();
         let height = image.height();
-        let mut image = apply_lut_to_image_adjusted(
+        let image = apply_lut_to_image_adjusted(
             image,
             &lut,
             request.lut_size,
@@ -265,24 +307,18 @@ pub async fn export_photo(
         )
         .map_err(|error| error.to_string())?;
         let quality = request.quality.unwrap_or(90).clamp(1, 100);
-        let is_png = output
-            .extension()
-            .and_then(|value| value.to_str())
-            .is_some_and(|value| value.eq_ignore_ascii_case("png"));
-        if is_png {
-            image
-                .save_with_format(&output, ImageFormat::Png)
-                .map_err(|error| format!("无法写入 PNG: {error}"))?;
-        } else {
-            #[cfg(windows)]
-            crate::wic_jpeg::save_jpeg_with_quality(
-                &mut image,
-                &output,
-                quality as f32 / 100.0,
-            )?;
-            #[cfg(not(windows))]
-            save_image(&image, &output, quality).map_err(|error| error.to_string())?;
-        }
+        let format = request.output_format()?;
+        let color_space =
+            OutputColorSpace::parse(&request.color_space).map_err(|error| error.to_string())?;
+        save_color_managed_image(
+            &image,
+            &output,
+            format,
+            color_space,
+            request.bit_depth(),
+            quality,
+        )
+        .map_err(|error| format!("无法写入导出文件: {error}"))?;
 
         let bytes = std::fs::metadata(&output)
             .map_err(|error| format!("无法读取导出结果: {error}"))?
@@ -308,7 +344,8 @@ pub async fn export_cube(request: ExportCubeRequest) -> Result<ExportCubeResultD
             .decode(request.lut_b64.as_bytes())
             .map_err(|error| format!("LUT 数据损坏: {error}"))?;
         let output = PathBuf::from(&request.output_path);
-        let bytes = write_cube(&lut, request.lut_size, &output).map_err(|error| error.to_string())?;
+        let bytes =
+            write_cube(&lut, request.lut_size, &output).map_err(|error| error.to_string())?;
 
         Ok(ExportCubeResultDto {
             output_path: request.output_path,
@@ -332,7 +369,8 @@ pub struct ImportCubeDto {
 pub async fn import_cube(path: String) -> Result<ImportCubeDto, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let started = Instant::now();
-        let contents = std::fs::read_to_string(&path).map_err(|error| format!("无法读取 .cube: {error}"))?;
+        let contents =
+            std::fs::read_to_string(&path).map_err(|error| format!("无法读取 .cube: {error}"))?;
         let (lut, size) = parse_cube(&contents).map_err(|error| error.to_string())?;
         Ok(ImportCubeDto {
             lut_b64: STANDARD.encode(lut),
@@ -342,4 +380,40 @@ pub async fn import_cube(path: String) -> Result<ImportCubeDto, String> {
     })
     .await
     .map_err(|error| format!("后台任务失败: {error}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(json: serde_json::Value) -> ExportPhotoRequest {
+        serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn old_export_requests_default_to_extension_and_srgb() {
+        let request = request(serde_json::json!({
+            "photoPath": "source.jpg", "outputPath": "out.tiff", "lutB64": "", "lutSize": 2, "strength": 0.0
+        }));
+        assert_eq!(request.output_format().unwrap(), OutputFormat::Tiff);
+        assert_eq!(request.bit_depth(), 8);
+        assert_eq!(
+            OutputColorSpace::parse(&request.color_space).unwrap(),
+            OutputColorSpace::Srgb
+        );
+    }
+
+    #[test]
+    fn explicit_export_format_and_color_space_are_parsed() {
+        let request = request(serde_json::json!({
+            "photoPath": "source.jpg", "outputPath": "out.bin", "lutB64": "", "lutSize": 2, "strength": 0.0,
+            "format": "jpeg", "colorSpace": "display-p3", "bitDepth": 16
+        }));
+        assert_eq!(request.output_format().unwrap(), OutputFormat::Jpeg);
+        assert_eq!(request.bit_depth(), 16);
+        assert_eq!(
+            OutputColorSpace::parse(&request.color_space).unwrap(),
+            OutputColorSpace::DisplayP3
+        );
+    }
 }

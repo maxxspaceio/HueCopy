@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import MaterialIcon from "../../components/MaterialIcon";
 import Slider from "../../components/Slider";
+import { estimateBatchOutput, isTauri } from "../../lib/api";
 import type {
   BatchExportResult,
   BatchMode,
@@ -7,8 +9,9 @@ import type {
   ExportFormat,
   GalleryPhoto,
   ImportedImage,
+  OutputColorSpace,
 } from "../../lib/api";
-import { fileName } from "../../lib/format";
+import { formatBytes, fileName } from "../../lib/format";
 
 export interface QueueStatus {
   ok: boolean;
@@ -28,6 +31,8 @@ interface BatchWorkspaceProps {
   hasReferenceStats: boolean;
   format: ExportFormat;
   quality: number;
+  colorSpace: OutputColorSpace;
+  bitDepth: 8 | 16;
   naming: string;
   includeCube: boolean;
   outputDir: string | null;
@@ -42,6 +47,8 @@ interface BatchWorkspaceProps {
   onClear: () => void;
   onFormatChange: (format: ExportFormat) => void;
   onQualityChange: (quality: number) => void;
+  onColorSpaceChange: (colorSpace: OutputColorSpace) => void;
+  onBitDepthChange: (bitDepth: 8 | 16) => void;
   onNamingChange: (naming: string) => void;
   onIncludeCubeChange: (include: boolean) => void;
   onPickOutput: () => void;
@@ -64,6 +71,8 @@ export default function BatchWorkspace(props: BatchWorkspaceProps) {
     hasReferenceStats,
     format,
     quality,
+    colorSpace,
+    bitDepth,
     naming,
     includeCube,
     outputDir,
@@ -77,6 +86,32 @@ export default function BatchWorkspace(props: BatchWorkspaceProps) {
   const total = progress?.total ?? (result ? result.exported + result.failed : 0);
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const cubeDisabled = recipeMode === "adaptive" || !hasLut;
+  const [estimate, setEstimate] = useState<Awaited<ReturnType<typeof estimateBatchOutput>> | null>(null);
+  const desktop = isTauri();
+
+  useEffect(() => {
+    if (queue.length === 0 || !desktop) {
+      setEstimate(null);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void estimateBatchOutput({
+        paths: queue.map((entry) => entry.path),
+        format,
+        quality,
+        bitDepth,
+      }).then((value) => {
+        if (active) setEstimate(value);
+      }).catch(() => {
+        if (active) setEstimate(null);
+      });
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [bitDepth, desktop, format, quality, queue]);
 
   return (
     <div className="batch-grid-layout">
@@ -189,7 +224,13 @@ export default function BatchWorkspace(props: BatchWorkspaceProps) {
                   <span className="queue-meta">
                     {status?.error
                       ? status.error
-                      : `${format.toUpperCase()} · ${format === "png" ? "无损" : `${quality}%`} · ${naming.replace("{name}", "…")}`}
+                      : `${format.toUpperCase()} · ${
+                          format === "jpg"
+                            ? `${quality}%`
+                            : format === "tiff"
+                              ? `${bitDepth}-bit 容器`
+                              : "无损"
+                        } · ${naming.replace("{name}", "…")}`}
                   </span>
                   <div className="queue-row">
                     <span className="queue-meta">
@@ -282,14 +323,20 @@ export default function BatchWorkspace(props: BatchWorkspaceProps) {
             >
               PNG
             </button>
-            <button type="button" disabled title="暂不支持 16-bit TIFF 输出">
-              TIFF 16b
+            <button
+              type="button"
+              className={format === "tiff" ? "is-active" : ""}
+              onClick={() => props.onFormatChange("tiff")}
+            >
+              TIFF
             </button>
           </div>
           <span className="form-hint">
             {format === "jpg"
               ? "体积小，适合分享与交付；质量可在下方调整。"
-              : "无损 PNG，适合继续后期；不应用 JPEG 压缩。"}
+              : format === "png"
+                ? "无损 PNG，适合继续后期；不应用 JPEG 压缩。"
+                : "TIFF 保留完整分辨率；8-bit 调色结果可写入 16-bit 容器。"}
           </span>
         </div>
 
@@ -302,20 +349,34 @@ export default function BatchWorkspace(props: BatchWorkspaceProps) {
           tone="amber"
           format={(value) => `${Math.round(value)}%`}
           onChange={props.onQualityChange}
-          disabled={format === "png"}
+          disabled={format !== "jpg"}
         />
+
+        {format === "tiff" && (
+          <div className="settings-group">
+            <span className="settings-label">TIFF 位深</span>
+            <div className="segmented">
+              <button type="button" className={bitDepth === 8 ? "is-active" : ""} onClick={() => props.onBitDepthChange(8)}>
+                8-bit
+              </button>
+              <button type="button" className={bitDepth === 16 ? "is-active" : ""} onClick={() => props.onBitDepthChange(16)}>
+                16-bit 容器
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="settings-group">
           <span className="settings-label">色彩空间</span>
-          <div className="settings-card">
-            <div className="settings-row">
-              <span className="body-sm">输出色彩空间</span>
-              <span className="mono-sm">sRGB</span>
-            </div>
-            <span className="form-hint">
-              HueCopy 以显示参考 sRGB 导出；Display P3 将在后续版本支持。
-            </span>
+          <div className="segmented">
+            <button type="button" className={colorSpace === "srgb" ? "is-active" : ""} onClick={() => props.onColorSpaceChange("srgb")}>
+              sRGB
+            </button>
+            <button type="button" className={colorSpace === "display-p3" ? "is-active" : ""} onClick={() => props.onColorSpaceChange("display-p3")}>
+              Display P3
+            </button>
           </div>
+          <span className="form-hint">导出时转换到目标色彩空间，并嵌入对应 ICC 配置。</span>
         </div>
 
         <div className="settings-group">
@@ -374,6 +435,20 @@ export default function BatchWorkspace(props: BatchWorkspaceProps) {
               {recipeMode === "adaptive" ? "自适应" : "固定"}
             </span>
           </div>
+          <div className="summary-row">
+            <span className="label-sm muted">预计输出体积</span>
+            <span className="mono-sm">
+              {estimate
+                ? estimate.minBytes === estimate.maxBytes
+                  ? formatBytes(estimate.minBytes)
+                  : `${formatBytes(estimate.minBytes)} – ${formatBytes(estimate.maxBytes)}`
+                : "计算中 / 不可用"}
+            </span>
+          </div>
+          <span className="form-hint">
+            根据原图尺寸、格式和质量估算，并非编码后的精确大小
+            {estimate?.failed ? `；${estimate.failed} 张无法读取尺寸` : ""}。
+          </span>
           <div className="summary-row">
             <span className="label-sm muted">参考统计</span>
             <span className="mono-sm">{hasReferenceStats ? "就绪" : "无（参数模式）"}</span>

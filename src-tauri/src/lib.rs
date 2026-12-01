@@ -1,8 +1,10 @@
 mod batch;
+mod batch_estimate;
 mod cache;
 mod commands;
 mod gallery;
 mod library;
+mod recipe_cube;
 mod update;
 #[cfg(windows)]
 mod wic_jpeg;
@@ -89,6 +91,7 @@ pub fn run() {
             commands::match_with_stats,
             commands::export_photo,
             commands::export_cube,
+            recipe_cube::export_recipe_cube,
             commands::import_cube,
             gallery::import_folder,
             library::list_looks,
@@ -98,6 +101,7 @@ pub fn run() {
             library::set_look_cover,
             library::delete_look,
             batch::batch_export,
+            batch_estimate::estimate_batch_output,
             batch::cancel_batch,
             update::check_update
         ])

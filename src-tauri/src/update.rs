@@ -113,8 +113,8 @@ pub fn check_update(app: tauri::AppHandle) -> Result<UpdateStatus, String> {
     };
 
     let body = fetch_manifest(&manifest_url)?;
-    let manifest: Manifest = serde_json::from_str(&body)
-        .map_err(|error| format!("更新清单格式无效: {error}"))?;
+    let manifest: Manifest =
+        serde_json::from_str(&body).map_err(|error| format!("更新清单格式无效: {error}"))?;
     let latest = manifest.version.trim().to_string();
     if latest.is_empty() {
         return Err("更新清单缺少 version 字段".into());
@@ -147,7 +147,9 @@ mod tests {
 
     #[test]
     fn manifest_urls_are_restricted() {
-        assert!(allowed_manifest_url("https://releases.example.com/oc/manifest.json"));
+        assert!(allowed_manifest_url(
+            "https://releases.example.com/oc/manifest.json"
+        ));
         assert!(allowed_manifest_url("http://127.0.0.1:8931/manifest.json"));
         assert!(allowed_manifest_url("http://localhost:8931/manifest.json"));
         assert!(!allowed_manifest_url("http://example.com/manifest.json"));

@@ -121,5 +121,8 @@ fn main() {
     let jpeg_bytes = std::fs::metadata(&jpeg_path).expect("jpeg metadata").len();
     println!("JPEG95_ENCODE_MS={}", started.elapsed().as_millis());
     println!("JPEG95_BYTES={jpeg_bytes}");
-    println!("JPEG95_SIZE_RATIO={:.2}", jpeg_bytes as f64 / png_bytes as f64);
+    println!(
+        "JPEG95_SIZE_RATIO={:.2}",
+        jpeg_bytes as f64 / png_bytes as f64
+    );
 }

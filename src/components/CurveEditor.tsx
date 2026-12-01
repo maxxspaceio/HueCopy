@@ -18,6 +18,27 @@ const PRESETS: Array<{ name: string; values: CurveTuple }> = [
   { name: "柔胶", values: [0.02, 0.22, 0.52, 0.79, 0.98] },
 ];
 
+function sampleCurve(values: number[], position: number) {
+  const slopes = values.slice(0, -1).map((value, index) => values[index + 1] - value);
+  const tangents = values.map((_, index) => {
+    if (index === 0) return slopes[0];
+    if (index === 4) return slopes[3];
+    const before = slopes[index - 1];
+    const after = slopes[index];
+    if (before * after <= 0) return 0;
+    return (2 * before * after) / (before + after);
+  });
+  const scaled = Math.max(0, Math.min(1, position)) * 4;
+  const segment = Math.min(3, Math.floor(scaled));
+  const t = scaled - segment;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * values[segment]
+    + (t3 - 2 * t2 + t) * tangents[segment]
+    + (-2 * t3 + 3 * t2) * values[segment + 1]
+    + (t3 - t2) * tangents[segment + 1];
+}
+
 export default function CurveEditor({ curves, onChange, onBegin }: CurveEditorProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activePoint = useRef(0);
@@ -63,12 +84,12 @@ export default function CurveEditor({ curves, onChange, onBegin }: CurveEditorPr
       context.strokeStyle = stroke;
       context.lineWidth = bold ? 1.8 : 1;
       context.beginPath();
-      values.forEach((value, index) => {
-        const x = (index / 4) * width;
-        const y = height - value * height;
-        if (index === 0) context.moveTo(x, y);
+      for (let step = 0; step <= 96; step += 1) {
+        const x = (step / 96) * width;
+        const y = height - sampleCurve(values, step / 96) * height;
+        if (step === 0) context.moveTo(x, y);
         else context.lineTo(x, y);
-      });
+      }
       context.stroke();
       if (bold) {
         values.forEach((value, index) => {

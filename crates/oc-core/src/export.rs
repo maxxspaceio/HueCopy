@@ -78,8 +78,7 @@ pub fn apply_lut_to_image_adjusted(
                 let output = if strength <= 0.0 {
                     adjusted
                 } else {
-                    let protection =
-                        1.0 - adjustments.skin_protection * skin_weight(adjusted);
+                    let protection = 1.0 - adjustments.skin_protection * skin_weight(adjusted);
                     let effective = (strength * protection).clamp(0.0, 1.0);
                     let graded = sample_lut(lut, n, adjusted[0], adjusted[1], adjusted[2]);
                     [
@@ -162,22 +161,13 @@ mod tests {
     #[test]
     fn identity_lut_preserves_pixels() {
         let img = RgbImage::from_fn(8, 8, |x, y| {
-            Rgb([
-                (x * 31) as u8,
-                (y * 31) as u8,
-                ((x + y) * 15) as u8,
-            ])
+            Rgb([(x * 31) as u8, (y * 31) as u8, ((x + y) * 15) as u8])
         });
         let original = img.clone();
         let out = apply_lut_to_image(img, &identity_lut(33), 33, 1.0).unwrap();
         for (a, b) in original.pixels().zip(out.pixels()) {
             for c in 0..3 {
-                assert!(
-                    (a[c] as i32 - b[c] as i32).abs() <= 1,
-                    "{:?} -> {:?}",
-                    a,
-                    b
-                );
+                assert!((a[c] as i32 - b[c] as i32).abs() <= 1, "{:?} -> {:?}", a, b);
             }
         }
     }
@@ -202,8 +192,8 @@ mod tests {
             exposure: 0.5,
             ..Adjustments::default()
         };
-        let out = apply_lut_to_image_adjusted(img.clone(), &identity_lut(5), 5, 0.0, &warmed)
-            .unwrap();
+        let out =
+            apply_lut_to_image_adjusted(img.clone(), &identity_lut(5), 5, 0.0, &warmed).unwrap();
         assert!(out.get_pixel(0, 0)[0] > 64);
 
         let identity = apply_lut_to_image_adjusted(
@@ -237,8 +227,7 @@ mod tests {
         assert_ne!(adjusted.as_raw(), img.as_raw());
 
         let mean = |buffer: &RgbImage| {
-            buffer.as_raw().iter().map(|v| *v as f64).sum::<f64>()
-                / buffer.as_raw().len() as f64
+            buffer.as_raw().iter().map(|v| *v as f64).sum::<f64>() / buffer.as_raw().len() as f64
         };
         assert!((mean(&adjusted) - mean(&img)).abs() < 2.0);
     }

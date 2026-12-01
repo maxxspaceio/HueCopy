@@ -333,7 +333,7 @@ export default function LibraryWorkspace({
               </div>
               <span className="lut-badge">
                 {selected.kind === "preset"
-                  ? "PRESET"
+                  ? "33³ LUT"
                   : activeLookId === selected.look.id
                     ? "ACTIVE"
                     : "LOOK"}
@@ -381,7 +381,7 @@ export default function LibraryWorkspace({
               <div className="detail-row">
                 <span>类型</span>
                 <span className="mono-sm">
-                  {selected.kind === "preset" ? "内置调色参数" : "LUT + 调色参数"}
+                  {selected.kind === "preset" ? "调色参数 · 33³ LUT" : "LUT + 调色参数"}
                 </span>
               </div>
               <div className="detail-row">
@@ -471,6 +471,11 @@ export default function LibraryWorkspace({
               >
                 <MaterialIcon name="movie" size={16} />
                 导出 .cube 配方
+                {selected.kind === "preset" && (
+                  <span className="body-sm muted" style={{ marginTop: 8 }}>
+                    LUT 包含颜色与曲线变换，不包含清晰度、颗粒和皮肤保护。
+                  </span>
+                )}
               </button>
               {selected.kind === "look" && (
                 <>

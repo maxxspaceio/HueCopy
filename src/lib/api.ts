@@ -56,6 +56,18 @@ export function emptyAdjustments(): Adjustments {
 
 export const DEFAULT_ADJUSTMENTS: Adjustments = emptyAdjustments();
 
+export interface ExifMetadata {
+  cameraMake?: string;
+  cameraModel?: string;
+  lensModel?: string;
+  capturedAt?: string;
+  iso?: number;
+  aperture?: number;
+  shutterSpeed?: number;
+  focalLength?: number;
+  orientation?: number;
+}
+
 export interface ImportedImage {
   path: string;
   width: number;
@@ -64,6 +76,9 @@ export interface ImportedImage {
   previewWidth: number;
   previewHeight: number;
   elapsedMs: number;
+  sourceColorSpace?: string;
+  hasIccProfile?: boolean;
+  exif?: ExifMetadata;
 }
 
 export interface MatchResult {
@@ -119,7 +134,8 @@ export interface LookItem {
 
 export type BatchMode = "adaptive" | "fixed";
 
-export type ExportFormat = "jpg" | "png";
+export type ExportFormat = "jpg" | "png" | "tiff";
+export type OutputColorSpace = "srgb" | "display-p3";
 
 export interface BatchProgress {
   done: number;
@@ -187,7 +203,7 @@ export async function pickImagePath(): Promise<string | null> {
     directory: false,
     title: "选择图片",
     filters: [
-      { name: "图片", extensions: ["jpg", "jpeg", "png", "webp"] },
+      { name: "图片", extensions: ["jpg", "jpeg", "png", "webp", "tif", "tiff", "heic", "heif", "raw", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"] },
     ],
   });
   if (Array.isArray(selected)) return selected[0] ?? null;
@@ -258,6 +274,9 @@ export async function exportPhoto(request: {
   lutSize: number;
   strength: number;
   quality?: number;
+  format?: ExportFormat;
+  colorSpace?: OutputColorSpace;
+  bitDepth?: 8 | 16;
   adjustments: Adjustments;
 }): Promise<ExportPhotoResult> {
   return invoke<ExportPhotoResult>("export_photo", { request });
@@ -269,6 +288,13 @@ export async function exportCube(request: {
   lutSize: number;
 }): Promise<ExportCubeResult> {
   return invoke<ExportCubeResult>("export_cube", { request });
+}
+
+export async function exportRecipeCube(request: {
+  outputPath: string;
+  adjustments: Adjustments;
+}): Promise<{ outputPath: string; bytes: number }> {
+  return invoke("export_recipe_cube", request);
 }
 
 export async function importFolder(folder: string): Promise<GalleryImportResult> {
@@ -332,11 +358,27 @@ export async function batchExport(request: {
   strength: number;
   format: ExportFormat;
   quality: number;
+  colorSpace: OutputColorSpace;
+  bitDepth: 8 | 16;
   naming: string;
   includeCube: boolean;
   adjustments: Adjustments;
 }): Promise<BatchExportResult> {
   return invoke<BatchExportResult>("batch_export", { request });
+}
+
+export async function estimateBatchOutput(request: {
+  paths: string[];
+  format: ExportFormat;
+  quality: number;
+  bitDepth: 8 | 16;
+}): Promise<{ minBytes: number; maxBytes: number; measured: number; failed: number }> {
+  return invoke("estimate_batch_output", {
+    paths: request.paths,
+    format: request.format,
+    quality: request.quality,
+    bitDepth: request.bitDepth,
+  });
 }
 
 export async function cancelBatch(): Promise<boolean> {

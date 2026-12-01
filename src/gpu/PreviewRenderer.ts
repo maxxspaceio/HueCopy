@@ -130,12 +130,30 @@ vec3 apply_tone(vec3 c) {
 }
 
 float interp5(vec4 points, float endpoint, float value) {
+  float curve[5] = float[5](points.x, points.y, points.z, points.w, endpoint);
+  float slopes[4];
+  float tangents[5];
+  for (int i = 0; i < 4; i++) slopes[i] = curve[i + 1] - curve[i];
+  tangents[0] = slopes[0];
+  tangents[4] = slopes[3];
+  for (int i = 1; i < 4; i++) {
+    float before = slopes[i - 1];
+    float after = slopes[i];
+    if (before * after <= 0.0) {
+      tangents[i] = 0.0;
+    } else {
+      tangents[i] = 2.0 * before * after / (before + after);
+    }
+  }
   float position = clamp(value, 0.0, 1.0) * 4.0;
-  return points.x * max(1.0 - abs(position), 0.0)
-    + points.y * max(1.0 - abs(position - 1.0), 0.0)
-    + points.z * max(1.0 - abs(position - 2.0), 0.0)
-    + points.w * max(1.0 - abs(position - 3.0), 0.0)
-    + endpoint * max(1.0 - abs(position - 4.0), 0.0);
+  int segment = min(int(floor(position)), 3);
+  float t = position - float(segment);
+  float t2 = t * t;
+  float t3 = t2 * t;
+  return (2.0 * t3 - 3.0 * t2 + 1.0) * curve[segment]
+    + (t3 - 2.0 * t2 + t) * tangents[segment]
+    + (-2.0 * t3 + 3.0 * t2) * curve[segment + 1]
+    + (t3 - t2) * tangents[segment + 1];
 }
 
 vec3 apply_curves(vec3 c) {

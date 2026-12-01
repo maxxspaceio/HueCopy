@@ -130,7 +130,11 @@ impl Library {
             .map_err(|error| error.to_string())?;
         let name = normalized_name(&request.name, existing + 1)?;
         let now = now_millis();
-        let id = format!("{:x}-{:x}", now, LOOK_ID_SEQUENCE.fetch_add(1, Ordering::Relaxed));
+        let id = format!(
+            "{:x}-{:x}",
+            now,
+            LOOK_ID_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        );
         let params = serde_json::json!({
             "strength": request.strength.clamp(0.0, 1.0),
             "adjustments": request.adjustments.sanitized(),
@@ -305,10 +309,7 @@ pub fn list_looks(library: State<'_, Library>) -> Result<Vec<LookDto>, String> {
 }
 
 #[tauri::command]
-pub fn save_look(
-    library: State<'_, Library>,
-    request: SaveLookRequest,
-) -> Result<LookDto, String> {
+pub fn save_look(library: State<'_, Library>, request: SaveLookRequest) -> Result<LookDto, String> {
     library.save(request)
 }
 
@@ -364,10 +365,7 @@ mod tests {
     }
 
     fn library(name: &str) -> (Library, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!(
-            "oc-library-{name}-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("oc-library-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let library = Library::open(&dir.join("looks.sqlite3")).unwrap();
@@ -418,7 +416,10 @@ mod tests {
         let covered = library
             .set_cover(&second.id, Some("data:image/jpeg;base64,BBBB".into()))
             .unwrap();
-        assert_eq!(covered.cover.as_deref(), Some("data:image/jpeg;base64,BBBB"));
+        assert_eq!(
+            covered.cover.as_deref(),
+            Some("data:image/jpeg;base64,BBBB")
+        );
         let cleared = library.set_cover(&second.id, None).unwrap();
         assert!(cleared.cover.is_none());
         assert!(library
@@ -437,10 +438,7 @@ mod tests {
 
     #[test]
     fn old_schema_rows_gain_album_column() {
-        let dir = std::env::temp_dir().join(format!(
-            "oc-library-migrate-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("oc-library-migrate-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("looks.sqlite3");

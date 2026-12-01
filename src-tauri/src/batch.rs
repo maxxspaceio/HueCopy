@@ -4,10 +4,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use image::{ImageFormat, RgbImage};
+use image::RgbImage;
 use oc_core::adjust::Adjustments;
 use oc_core::export::apply_lut_to_image_adjusted;
-use oc_core::image_io::load_rgb_image;
+use oc_core::image_io::{
+    estimate_output_bytes, load_rgb_image, save_color_managed_image, OutputColorSpace, OutputFormat,
+};
 use oc_core::lut::{build_match_lut, validate_lut};
 use oc_core::stats::{compute_stats, ImageStats};
 use serde::{Deserialize, Serialize};
@@ -27,27 +29,8 @@ fn default_naming() -> String {
     "{name}_HueCopy".into()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OutputFormat {
-    Jpeg,
-    Png,
-}
-
-impl OutputFormat {
-    fn parse(value: &str) -> Result<Self, String> {
-        match value.to_ascii_lowercase().as_str() {
-            "jpg" | "jpeg" => Ok(Self::Jpeg),
-            "png" => Ok(Self::Png),
-            other => Err(format!("不支持的导出格式: {other}")),
-        }
-    }
-
-    fn extension(self) -> &'static str {
-        match self {
-            Self::Jpeg => "jpg",
-            Self::Png => "png",
-        }
-    }
+fn default_color_space() -> String {
+    "srgb".into()
 }
 
 #[derive(Default)]
@@ -105,6 +88,10 @@ pub struct BatchExportRequest {
     pub format: String,
     #[serde(default = "default_quality")]
     pub quality: u8,
+    #[serde(default = "default_color_space")]
+    pub color_space: String,
+    #[serde(default)]
+    pub bit_depth: u8,
     #[serde(default = "default_naming")]
     pub naming: String,
     #[serde(default)]
@@ -122,6 +109,8 @@ struct BatchProgressDto {
     name: String,
     ok: bool,
     error: Option<String>,
+    bytes: u64,
+    estimated_bytes: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -138,6 +127,10 @@ pub struct BatchResultDto {
     pub failed: usize,
     pub canceled: bool,
     pub output_dir: String,
+    /// Actual encoded bytes of successfully exported photos (excludes .cube).
+    pub bytes: u64,
+    /// Sum of preflight estimates for successfully exported photos.
+    pub estimated_bytes: u64,
     pub elapsed_ms: u64,
     pub errors: Vec<BatchFailureDto>,
 }
@@ -149,6 +142,8 @@ struct Prepared {
     strength: f32,
     format: OutputFormat,
     quality: u8,
+    color_space: OutputColorSpace,
+    bit_depth: u8,
     naming: String,
     include_cube: bool,
     adjustments: Adjustments,
@@ -158,7 +153,20 @@ impl Prepared {
     fn from_request(request: &BatchExportRequest) -> Result<Self, String> {
         let strength = request.strength.clamp(0.0, 1.0);
         let adjustments = request.adjustments.sanitized();
-        let format = OutputFormat::parse(&request.format)?;
+        let format = OutputFormat::parse(&request.format).map_err(|error| error.to_string())?;
+        let color_space =
+            OutputColorSpace::parse(&request.color_space).map_err(|error| error.to_string())?;
+        let bit_depth = if request.bit_depth == 0 {
+            8
+        } else {
+            request.bit_depth
+        };
+        if format != OutputFormat::Tiff && bit_depth != 8 {
+            return Err("只有 TIFF 支持 16-bit 输出".into());
+        }
+        if !matches!(bit_depth, 8 | 16) {
+            return Err(format!("不支持的位深度: {bit_depth}"));
+        }
         let naming = request.naming.trim();
         let naming = if naming.is_empty() {
             default_naming()
@@ -184,6 +192,8 @@ impl Prepared {
                     strength,
                     format,
                     quality: request.quality,
+                    color_space,
+                    bit_depth,
                     naming,
                     include_cube,
                     adjustments,
@@ -194,10 +204,7 @@ impl Prepared {
                 if !(2..=65).contains(&size) {
                     return Err(format!("LUT 尺寸无效: {size}"));
                 }
-                let encoded = request
-                    .lut_b64
-                    .as_deref()
-                    .ok_or("固定批量需要当前 LUT")?;
+                let encoded = request.lut_b64.as_deref().ok_or("固定批量需要当前 LUT")?;
                 let lut = STANDARD
                     .decode(encoded.as_bytes())
                     .map_err(|error| format!("LUT 数据损坏: {error}"))?;
@@ -209,6 +216,8 @@ impl Prepared {
                     strength,
                     format,
                     quality: request.quality,
+                    color_space,
+                    bit_depth,
                     naming,
                     include_cube,
                     adjustments,
@@ -263,12 +272,13 @@ fn run_batch(
     let prepared = Prepared::from_request(&request)?;
     let total = request.photo_paths.len();
     let output_dir = resolve_output_dir(&request)?;
-    std::fs::create_dir_all(&output_dir)
-        .map_err(|error| format!("无法创建输出目录: {error}"))?;
+    std::fs::create_dir_all(&output_dir).map_err(|error| format!("无法创建输出目录: {error}"))?;
 
     let started = Instant::now();
     let mut exported = 0usize;
     let mut failed = 0usize;
+    let mut bytes = 0u64;
+    let mut estimated_bytes = 0u64;
     let mut errors = Vec::new();
     let mut canceled = false;
 
@@ -285,10 +295,12 @@ fn run_batch(
             .unwrap_or_default()
             .to_string();
         let result = process_file(source, &output_dir, &prepared);
-        let (ok, error) = match result {
-            Ok(_) => {
+        let (ok, error, actual_bytes, estimate) = match result {
+            Ok((_, actual, estimate)) => {
                 exported += 1;
-                (true, None)
+                bytes += actual;
+                estimated_bytes += estimate;
+                (true, None, actual, estimate)
             }
             Err(message) => {
                 failed += 1;
@@ -298,7 +310,7 @@ fn run_batch(
                         error: message.clone(),
                     });
                 }
-                (false, Some(message))
+                (false, Some(message), 0, 0)
             }
         };
         let _ = app.emit(
@@ -310,6 +322,8 @@ fn run_batch(
                 name,
                 ok,
                 error,
+                bytes: actual_bytes,
+                estimated_bytes: estimate,
             },
         );
     }
@@ -323,41 +337,46 @@ fn run_batch(
         failed,
         canceled,
         output_dir: output_dir.to_string_lossy().into_owned(),
+        bytes,
+        estimated_bytes,
         elapsed_ms: started.elapsed().as_millis() as u64,
         errors,
     })
 }
 
-fn process_file(source: &Path, output_dir: &Path, prepared: &Prepared) -> Result<PathBuf, String> {
+fn process_file(
+    source: &Path,
+    output_dir: &Path,
+    prepared: &Prepared,
+) -> Result<(PathBuf, u64, u64), String> {
     let image = load_rgb_image(source).map_err(|error| format!("无法读取图片: {error}"))?;
-    let mut image = transform(image, prepared)?;
-    let output = unique_output_path(
-        output_dir,
-        source,
+    let image = transform(image, prepared)?;
+    let output = unique_output_path(output_dir, source, prepared.format, &prepared.naming);
+    let estimate = estimate_output_bytes(
+        image.width(),
+        image.height(),
+        match prepared.format {
+            OutputFormat::Jpeg => "jpeg",
+            OutputFormat::Png => "png",
+            OutputFormat::Tiff => "tiff",
+        },
+        prepared.quality,
+        prepared.bit_depth,
+    )
+    .map_err(|error| error.to_string())?;
+    save_color_managed_image(
+        &image,
+        &output,
         prepared.format,
-        &prepared.naming,
-    );
-
-    match prepared.format {
-        OutputFormat::Jpeg => {
-            #[cfg(windows)]
-            crate::wic_jpeg::save_jpeg_with_quality(
-                &mut image,
-                &output,
-                prepared.quality as f32 / 100.0,
-            )?;
-            #[cfg(not(windows))]
-            oc_core::image_io::save_image(&image, &output, prepared.quality)
-                .map_err(|error| error.to_string())?;
-        }
-        OutputFormat::Png => {
-            image
-                .save_with_format(&output, ImageFormat::Png)
-                .map_err(|error| format!("无法写入 PNG: {error}"))?;
-        }
-    }
-
-    Ok(output)
+        prepared.color_space,
+        prepared.bit_depth,
+        prepared.quality,
+    )
+    .map_err(|error| format!("无法写入导出文件: {error}"))?;
+    let bytes = std::fs::metadata(&output)
+        .map_err(|error| format!("无法读取导出结果: {error}"))?
+        .len();
+    Ok((output, bytes, estimate))
 }
 
 fn transform(image: RgbImage, prepared: &Prepared) -> Result<RgbImage, String> {
@@ -397,10 +416,7 @@ fn resolve_output_dir(request: &BatchExportRequest) -> Result<PathBuf, String> {
     {
         return Ok(PathBuf::from(dir));
     }
-    let first = request
-        .photo_paths
-        .first()
-        .ok_or("没有可导出的照片")?;
+    let first = request.photo_paths.first().ok_or("没有可导出的照片")?;
     let parent = Path::new(first)
         .parent()
         .ok_or("无法从照片路径推导输出目录")?;
@@ -410,17 +426,17 @@ fn resolve_output_dir(request: &BatchExportRequest) -> Result<PathBuf, String> {
 fn sanitize_stem(value: &str) -> String {
     let cleaned: String = value
         .chars()
-        .filter(|ch| !ch.is_control() && !matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
+        .filter(|ch| {
+            !ch.is_control() && !matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+        })
         .collect();
     cleaned.trim_matches([' ', '.']).to_string()
 }
 
 fn output_stem(naming: &str, stem: &str) -> String {
-    let expanded = naming
-        .replace("{name}", stem)
-        .replace("{原文件名}", stem);
+    let expanded = naming.replace("{name}", stem).replace("{原文件名}", stem);
     let mut safe = sanitize_stem(&expanded);
-    for extension in [".jpg", ".jpeg", ".png"] {
+    for extension in [".jpg", ".jpeg", ".png", ".tif", ".tiff"] {
         if safe.to_ascii_lowercase().ends_with(extension) {
             safe.truncate(safe.len() - extension.len());
             break;
@@ -445,7 +461,11 @@ fn unique_output_path(
         .filter(|value| !value.is_empty())
         .unwrap_or("photo");
     let base = output_stem(naming, stem);
-    let extension = format.extension();
+    let extension = match format {
+        OutputFormat::Jpeg => "jpg",
+        OutputFormat::Png => "png",
+        OutputFormat::Tiff => "tiff",
+    };
     let mut candidate = output_dir.join(format!("{base}.{extension}"));
     let mut index = 2u32;
     while candidate.exists() {
@@ -461,6 +481,13 @@ mod tests {
     use image::Rgb;
     use oc_core::lut::identity_lut;
 
+    fn test_batch_dir(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("oc-batch-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
     fn fixed_prepared(size: u32) -> Prepared {
         Prepared {
             ref_stats: None,
@@ -469,6 +496,8 @@ mod tests {
             strength: 1.0,
             format: OutputFormat::Jpeg,
             quality: 92,
+            color_space: OutputColorSpace::Srgb,
+            bit_depth: 8,
             naming: default_naming(),
             include_cube: false,
             adjustments: Adjustments::default(),
@@ -510,6 +539,62 @@ mod tests {
     }
 
     #[test]
+    fn tiff_batch_supports_display_p3_and_16_bit_container() {
+        let dir = test_batch_dir("tiff16");
+        let source = dir.join("source.png");
+        RgbImage::from_pixel(8, 6, Rgb([128, 64, 32]))
+            .save(&source)
+            .unwrap();
+        let request: BatchExportRequest = serde_json::from_value(serde_json::json!({
+            "photoPaths": [source.to_string_lossy()],
+            "mode": "fixed",
+            "lutB64": STANDARD.encode(identity_lut(5)),
+            "lutSize": 5,
+            "strength": 1.0,
+            "format": "tiff",
+            "quality": 90,
+            "colorSpace": "display-p3",
+            "bitDepth": 16,
+            "naming": "{name}_out"
+        }))
+        .unwrap();
+        let prepared = Prepared::from_request(&request).unwrap();
+        let (output, bytes, estimate) = process_file(&source, &dir, &prepared).unwrap();
+        assert_eq!(bytes, std::fs::metadata(&output).unwrap().len());
+        assert!(estimate >= bytes);
+        assert_eq!(output.extension().unwrap(), "tiff");
+        let decoded = image::open(&output).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::Rgb16);
+        let rgb16 = decoded.to_rgb16();
+        let pixel = rgb16.get_pixel(0, 0);
+        // 16-bit TIFF stores each 8-bit sample in both bytes, and Display P3
+        // conversion shifts the sRGB red channel slightly.
+        assert_eq!(pixel[0] & 0xFF, pixel[0] >> 8);
+        assert!(pixel[0] < 0x8080, "{pixel:?}");
+        // image's TIFF decoder does not surface ICC tags for 16-bit samples, so
+        // verify the profile signature ("acsp") directly in the file.
+        let raw = std::fs::read(&output).unwrap();
+        assert!(
+            raw.windows(4).any(|window| window == b"acsp"),
+            "Display P3 ICC should be embedded"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn batch_defaults_keep_existing_callers_valid() {
+        let request: BatchExportRequest = serde_json::from_value(serde_json::json!({
+            "photoPaths": ["a.jpg"], "mode": "fixed", "lutSize": 5, "strength": 1.0
+        }))
+        .unwrap();
+        assert_eq!(request.color_space, "srgb");
+        assert_eq!(request.bit_depth, 0);
+        assert!(Prepared::from_request(&request).is_err());
+        assert!(OutputFormat::parse("tif").is_ok());
+        assert!(OutputColorSpace::parse("display-p3").is_ok());
+    }
+
+    #[test]
     fn fixed_batch_writes_a_readable_jpeg() {
         let dir = std::env::temp_dir().join(format!("oc-batch-fixed-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -519,12 +604,13 @@ mod tests {
             .save_with_format(&source, image::ImageFormat::Jpeg)
             .unwrap();
 
-        let output = process_file(&source, &dir, &fixed_prepared(17)).unwrap();
-        assert!(output.exists());
+        let (output, actual, estimate) = process_file(&source, &dir, &fixed_prepared(17)).unwrap();
+        assert_eq!(actual, std::fs::metadata(&output).unwrap().len());
+        assert!(estimate > actual / 2);
         let decoded = image::open(&output).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (64, 48));
 
-        let second = process_file(&source, &dir, &fixed_prepared(17)).unwrap();
+        let (second, _, _) = process_file(&source, &dir, &fixed_prepared(17)).unwrap();
         assert_ne!(second, output);
 
         std::fs::remove_dir_all(dir).unwrap();

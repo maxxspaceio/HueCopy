@@ -217,7 +217,7 @@ export default function ColorWorkspace({
             应用并返回工作台
           </button>
           <p className="mono-sm muted" style={{ textAlign: "center", marginTop: 8 }}>
-            所有调整实时预览 · 空格键对比
+            所有调整实时预览 · 按住空格或图片对比
           </p>
         </div>
       </aside>

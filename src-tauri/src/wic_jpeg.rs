@@ -33,11 +33,7 @@ pub fn save_jpeg_with_quality(
     result.map_err(|error| format!("无法写入 JPEG: {error}"))
 }
 
-unsafe fn encode(
-    image: &mut RgbImage,
-    path: &HSTRING,
-    quality: f32,
-) -> windows::core::Result<()> {
+unsafe fn encode(image: &mut RgbImage, path: &HSTRING, quality: f32) -> windows::core::Result<()> {
     let factory: IWICImagingFactory =
         CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
     let stream: IWICStream = factory.CreateStream()?;
@@ -101,7 +97,10 @@ mod tests {
         let decoded = image::open(&path).unwrap().to_rgb8();
         assert_eq!((decoded.width(), decoded.height()), (32, 24));
         let pixel = decoded.get_pixel(16, 12);
-        assert!(pixel[0] > 180 && pixel[1] < 70 && pixel[2] < 90, "channels: {pixel:?}");
+        assert!(
+            pixel[0] > 180 && pixel[1] < 70 && pixel[2] < 90,
+            "channels: {pixel:?}"
+        );
 
         std::fs::remove_file(&path).unwrap();
     }

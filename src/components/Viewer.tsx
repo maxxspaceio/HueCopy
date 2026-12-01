@@ -59,11 +59,15 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const stageRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<PreviewRenderer | null>(null);
   const draggingRef = useRef(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdingRef = useRef(false);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const onFitScaleRef = useRef(onFitScale);
   onFitScaleRef.current = onFitScale;
   const [epoch, setEpoch] = useState(0);
+  const [holdingCompare, setHoldingCompare] = useState(false);
+  const isComparing = compare || holdingCompare;
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
 
   useLayoutEffect(() => {
@@ -157,8 +161,8 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   }, [adjustments, epoch]);
 
   useEffect(() => {
-    rendererRef.current?.setSplit(compare ? split : -1);
-  }, [compare, split, epoch]);
+    rendererRef.current?.setSplit(isComparing ? split : -1);
+  }, [isComparing, split, epoch]);
 
   useImperativeHandle(
     ref,
@@ -182,11 +186,31 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     onSplitChange(Math.min(0.98, Math.max(0.02, value)));
   };
 
+  const stopHold = () => {
+    if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = null;
+    if (holdingRef.current) {
+      holdingRef.current = false;
+      setHoldingCompare(false);
+    }
+  };
+
+  useEffect(() => stopHold, []);
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!compare || !image) return;
-    draggingRef.current = true;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    updateSplit(event.clientX);
+    if (!image || event.button !== 0) return;
+    stopHold();
+    if (!isComparing) {
+      holdTimerRef.current = window.setTimeout(() => {
+        holdingRef.current = true;
+        setHoldingCompare(true);
+      }, 220);
+    }
+    if (isComparing) {
+      draggingRef.current = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      updateSplit(event.clientX);
+    }
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -195,6 +219,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   };
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    stopHold();
     if (!draggingRef.current) return;
     draggingRef.current = false;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -207,7 +232,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       <div className="viewer-stage" ref={stageRef}>
         <div
           className={`canvas-shell ${image ? "" : "is-empty"} ${
-            compare && image ? "is-comparing" : ""
+            isComparing && image ? "is-comparing" : ""
           }`}
           style={
             fit
@@ -218,9 +243,12 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
           onPointerMove={handlePointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
+          onPointerLeave={() => {
+            if (!draggingRef.current) stopHold();
+          }}
         >
           <canvas ref={canvasRef} aria-label="调色预览" />
-          {compare && image && (
+          {isComparing && image && (
             <>
               <span className="viewer-label viewer-label-before">原图</span>
               <span className="viewer-label viewer-label-after">HueCopy 仿色</span>
@@ -244,7 +272,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
             <span className="eyebrow">START HERE</span>
             <h2>打开一张照片</h2>
             <p>
-              选择 JPEG / PNG，再给一张参考图。生成 Look 后可分屏对比，并以原始分辨率导出成片或 3D LUT。
+              选择 JPEG / PNG / WebP / TIFF，或由 Windows 编解码器支持的 HEIC / RAW，再给一张参考图。生成 Look 后可分屏对比，并以原始分辨率导出成片或 3D LUT。
             </p>
             <div className="empty-actions">
               <button

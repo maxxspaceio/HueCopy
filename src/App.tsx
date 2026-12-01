@@ -24,6 +24,7 @@ import {
   errorMessage,
   exportCube,
   exportPhoto,
+  exportRecipeCube,
   importCube,
   importFolder,
   importImage,
@@ -51,6 +52,7 @@ import {
   type ImportedImage,
   type LookItem,
   type MatchResult,
+  type OutputColorSpace,
 } from "./lib/api";
 import { makeCoverDataUrl } from "./lib/cover";
 import {
@@ -130,6 +132,7 @@ export default function App() {
   const [strength, setStrength] = useState(0.75);
   const [adjustments, setAdjustments] = useState<Adjustments>(neutralAdjustments);
   const [compare, setCompare] = useState(false);
+  const spaceCompareRef = useRef(false);
   const [split, setSplit] = useState(0.5);
   const [busy, setBusy] = useState<BusyKind>(null);
   const [error, setError] = useState<string | null>(null);
@@ -149,6 +152,10 @@ export default function App() {
   });
   const [saveLookOpen, setSaveLookOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>("jpg");
+  const [exportColorSpace, setExportColorSpace] = useState<OutputColorSpace>("srgb");
+  const [exportBitDepth, setExportBitDepth] = useState<8 | 16>(16);
+  const [batchColorSpace, setBatchColorSpace] = useState<OutputColorSpace>("srgb");
+  const [batchBitDepth, setBatchBitDepth] = useState<8 | 16>(16);
   const [exportQuality, setExportQuality] = useState(92);
   const [batchQueue, setBatchQueue] = useState<GalleryPhoto[]>([]);
   const [batchOutputDir, setBatchOutputDir] = useState<string | null>(null);
@@ -402,7 +409,7 @@ export default function App() {
     try {
       const result = await importFolder(folder);
       if (result.photos.length === 0) {
-        throw new Error("没有可用的照片，请检查文件夹中的 JPG / PNG / WebP。");
+        throw new Error("没有可用的照片，请检查文件夹中的 JPG / PNG / WebP / TIFF / HEIC / RAW。");
       }
       setGallery(result.photos);
       setBatchQueue(result.photos);
@@ -793,6 +800,8 @@ export default function App() {
         strength,
         format: batchFormat,
         quality: batchQuality,
+        colorSpace: batchColorSpace,
+        bitDepth: batchBitDepth,
         naming: batchNaming,
         includeCube: cube,
         adjustments,
@@ -813,6 +822,8 @@ export default function App() {
     }
   }, [
     adjustments,
+    batchColorSpace,
+    batchBitDepth,
     batchFormat,
     batchIncludeCube,
     batchNaming,
@@ -843,32 +854,41 @@ export default function App() {
 
     setError(null);
     const mime = exportFormat === "png" ? "image/png" : "image/jpeg";
+    const extension = exportFormat === "png" ? ".png" : exportFormat === "tiff" ? ".tiff" : ".jpg";
     try {
       if (demo) {
+        if (exportFormat === "tiff" || exportColorSpace !== "srgb") {
+          setError("TIFF 与 Display P3 导出请在桌面应用中使用。");
+          return;
+        }
         setBusy("export");
         const blob = await viewerRef.current?.toBlob(
           mime,
           exportFormat === "png" ? undefined : exportQuality / 100,
         );
         if (!blob) throw new Error("预览尚未就绪，无法导出。");
-        const name = `huecopy-demo.${exportFormat === "png" ? "png" : "jpg"}`;
+        const name = `huecopy-demo${extension}`;
         downloadBlob(blob, name);
         setToast(`示例成片已下载：${name}`);
         return;
       }
 
       const defaultPath =
-        exportFormat === "png" ? suggestPngPath(photo.path) : suggestJpegPath(photo.path);
+        exportFormat === "png"
+          ? suggestPngPath(photo.path)
+          : exportFormat === "tiff"
+            ? suggestPngPath(photo.path).replace(/\.png$/i, ".tiff")
+            : suggestJpegPath(photo.path);
       const outputPath = await pickSavePath(
         defaultPath,
-        exportFormat === "png" ? "PNG 图片" : "JPEG 图片",
-        exportFormat === "png" ? "png" : "jpg",
+        exportFormat === "png" ? "PNG 图片" : exportFormat === "tiff" ? "TIFF 图片" : "JPEG 图片",
+        extension,
       );
       if (!outputPath) return;
 
       const finalPath = ensureExtension(
         outputPath,
-        exportFormat === "png" ? ".png" : ".jpg",
+        extension,
       );
       const activeLut = lut ?? identityLut(lutSize);
       setBusy("export");
@@ -878,7 +898,10 @@ export default function App() {
         lutB64: encodeLut(activeLut),
         lutSize,
         strength,
-        quality: exportFormat === "png" ? undefined : exportQuality,
+        quality: exportFormat === "jpg" ? exportQuality : undefined,
+        format: exportFormat,
+        colorSpace: exportColorSpace,
+        bitDepth: exportBitDepth,
         adjustments,
       });
       setToast(
@@ -892,6 +915,8 @@ export default function App() {
   }, [
     adjustments,
     demo,
+    exportColorSpace,
+    exportBitDepth,
     exportFormat,
     exportQuality,
     lut,
@@ -991,18 +1016,44 @@ export default function App() {
   );
 
   const handleDownloadCube = useCallback(
-    (selection: Exclude<LibrarySelection, null>) => {
+    async (selection: Exclude<LibrarySelection, null>) => {
       if (selection.kind === "preset") {
-        setToast("内置配方由调色参数组成，不含 LUT；匹配参考图后可导出 .cube。");
+        const preset = BUILT_IN_PRESETS.find((item) => item.id === selection.id);
+        if (!preset) return;
+        if (demo) {
+          setToast("请在桌面应用中导出配方 LUT。");
+          return;
+        }
+        setError(null);
+        try {
+          const outputPath = await pickSavePath(
+            suggestCubePath(`${preset.id}.jpg`),
+            "3D LUT（配方近似）",
+            "cube",
+          );
+          if (!outputPath) return;
+          setBusy("cube");
+          const result = await exportRecipeCube({
+            outputPath: ensureExtension(outputPath, ".cube"),
+            adjustments: preset.adjustments,
+          });
+          setToast(
+            `已导出 33³ 配方 LUT：${fileName(result.outputPath)} · 不含清晰度、颗粒与皮肤保护`,
+          );
+        } catch (cause) {
+          setError(errorMessage(cause));
+        } finally {
+          setBusy(null);
+        }
         return;
       }
       if (activeLookId !== selection.id || !lut) {
         setToast("请先应用该 Look 并等待匹配完成，再导出 .cube。");
         return;
       }
-      void handleExportCube();
+      await handleExportCube();
     },
-    [activeLookId, handleExportCube, lut],
+    [activeLookId, demo, handleExportCube, lut],
   );
 
   const handleAdjust = useCallback((key: NumericKey, value: number) => {
@@ -1115,8 +1166,13 @@ export default function App() {
       if (busy !== null) return;
 
       if (event.code === "Space" && photo && !galleryOpen) {
+        const target = event.target as HTMLElement | null;
+        if (target?.matches("input, textarea, select, [contenteditable='true']")) return;
         event.preventDefault();
-        setCompare((value) => !value);
+        if (!event.repeat) {
+          spaceCompareRef.current = true;
+          setCompare(true);
+        }
       }
       if (event.key.toLowerCase() === "c" && photo && !modifier && !event.altKey) {
         setWorkspace("color");
@@ -1172,8 +1228,20 @@ export default function App() {
       }
     };
 
+    const releaseSpaceCompare = () => {
+      if (!spaceCompareRef.current) return;
+      spaceCompareRef.current = false;
+      setCompare(false);
+    };
+    const handleBlur = () => releaseSpaceCompare();
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", releaseSpaceCompare);
+    window.addEventListener("blur", handleBlur);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", releaseSpaceCompare);
+      window.removeEventListener("blur", handleBlur);
+    };
   }, [
     activeLook,
     beginHistory,
@@ -1258,7 +1326,7 @@ export default function App() {
         onSaveLook={() => setSaveLookOpen(true)}
         onCheckUpdate={() => void handleCheckUpdate()}
         onAbout={() =>
-          setToast("HueCopy 2.4.0 · MaxxSpace · 照片仅在本机处理，不上传云端。")
+          setToast("HueCopy 0.0.1 · MaxxSpace · 照片仅在本机处理，不上传云端。")
         }
       />
 
@@ -1279,6 +1347,8 @@ export default function App() {
             busyLabel={viewerBusyLabel}
             exportFormat={exportFormat}
             exportQuality={exportQuality}
+            exportColorSpace={exportColorSpace}
+            exportBitDepth={exportBitDepth}
             sample={sample}
             matchMs={matchMs}
             importMs={importMs}
@@ -1310,6 +1380,8 @@ export default function App() {
             onImportCube={() => void handleImportCube()}
             onExportFormatChange={setExportFormat}
             onExportQualityChange={setExportQuality}
+            onExportColorSpaceChange={setExportColorSpace}
+            onExportBitDepthChange={setExportBitDepth}
             onNavigateLibrary={() => setWorkspace("library")}
             onFitScale={() => undefined}
             onError={setError}
@@ -1385,6 +1457,8 @@ export default function App() {
             hasReferenceStats={Boolean(refStats)}
             format={batchFormat}
             quality={batchQuality}
+            colorSpace={batchColorSpace}
+            bitDepth={batchBitDepth}
             naming={batchNaming}
             includeCube={batchIncludeCube}
             outputDir={batchOutputDir}
@@ -1406,6 +1480,8 @@ export default function App() {
             }}
             onFormatChange={setBatchFormat}
             onQualityChange={setBatchQuality}
+            onColorSpaceChange={setBatchColorSpace}
+            onBitDepthChange={setBatchBitDepth}
             onNamingChange={setBatchNaming}
             onIncludeCubeChange={setBatchIncludeCube}
             onPickOutput={() => void handlePickBatchOutput()}

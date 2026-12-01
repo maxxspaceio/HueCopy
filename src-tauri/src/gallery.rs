@@ -62,7 +62,7 @@ fn import_folder_inner(app: &AppHandle, folder: &Path) -> Result<GalleryImportDt
     files.truncate(MAX_FOLDER_IMAGES);
 
     if files.is_empty() {
-        return Err("该文件夹中没有支持的照片（JPG / PNG / WebP）".into());
+        return Err("该文件夹中没有支持的照片（JPG / PNG / WebP / TIFF / HEIC / RAW）".into());
     }
 
     let cache_dir = app
@@ -104,13 +104,25 @@ fn import_folder_inner(app: &AppHandle, folder: &Path) -> Result<GalleryImportDt
 }
 
 fn is_supported(path: &Path) -> bool {
-    matches!(
-        path.extension()
-            .and_then(|value| value.to_str())
-            .map(|value| value.to_ascii_lowercase())
-            .as_deref(),
-        Some("jpg" | "jpeg" | "png" | "webp")
-    )
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_ascii_lowercase());
+    if matches!(
+        extension.as_deref(),
+        Some("jpg" | "jpeg" | "png" | "webp" | "tif" | "tiff")
+    ) {
+        return true;
+    }
+    #[cfg(windows)]
+    return matches!(
+        extension.as_deref(),
+        Some(
+            "heic" | "heif" | "raw" | "dng" | "cr2" | "cr3" | "nef" | "arw" | "raf" | "orf" | "rw2"
+        )
+    );
+    #[cfg(not(windows))]
+    false
 }
 
 fn thumbnail_data_url(cache_dir: &Path, path: &Path) -> Result<String, String> {
@@ -155,7 +167,10 @@ mod tests {
         assert!(is_supported(Path::new("b.jpeg")));
         assert!(is_supported(Path::new("c.png")));
         assert!(is_supported(Path::new("d.webp")));
-        assert!(!is_supported(Path::new("e.tif")));
+        assert!(is_supported(Path::new("e.tif")));
+        assert!(is_supported(Path::new("g.tiff")));
+        #[cfg(windows)]
+        assert!(is_supported(Path::new("h.heic")));
         assert!(!is_supported(Path::new("f")));
     }
 

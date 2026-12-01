@@ -78,10 +78,10 @@ pub fn build_match_lut(reference: &ImageStats, target: &ImageStats, size: u32) -
     let n = size as usize;
     let inv = 1.0 / (n - 1) as f32;
 
-    let a_ratio = (reference.a_std / target.a_std.max(1e-4))
-        .clamp(CHROMA_RATIO_MIN, CHROMA_RATIO_MAX);
-    let b_ratio = (reference.b_std / target.b_std.max(1e-4))
-        .clamp(CHROMA_RATIO_MIN, CHROMA_RATIO_MAX);
+    let a_ratio =
+        (reference.a_std / target.a_std.max(1e-4)).clamp(CHROMA_RATIO_MIN, CHROMA_RATIO_MAX);
+    let b_ratio =
+        (reference.b_std / target.b_std.max(1e-4)).clamp(CHROMA_RATIO_MIN, CHROMA_RATIO_MAX);
 
     let mut lut = vec![0u8; n * n * n * 3];
 
@@ -97,7 +97,8 @@ pub fn build_match_lut(reference: &ImageStats, target: &ImageStats, size: u32) -
 
                 let lab = linear_rgb_to_oklab([red_linear, green_linear, blue_linear]);
 
-                let mapped_l = map_distribution(lab[0], &target.l_quantiles, &reference.l_quantiles);
+                let mapped_l =
+                    map_distribution(lab[0], &target.l_quantiles, &reference.l_quantiles);
                 let mapped_a = reference.a_mean + (lab[1] - target.a_mean) * a_ratio;
                 let mapped_b = reference.b_mean + (lab[2] - target.b_mean) * b_ratio;
 
@@ -271,8 +272,7 @@ pub fn parse_cube(contents: &str) -> Result<(Vec<u8>, u32), LutError> {
         }
     }
 
-    let size = size
-        .ok_or_else(|| LutError::Parse("missing LUT_3D_SIZE header".to_string()))?;
+    let size = size.ok_or_else(|| LutError::Parse("missing LUT_3D_SIZE header".to_string()))?;
     let expected = (size as usize)
         .checked_mul(size as usize)
         .and_then(|value| value.checked_mul(size as usize))

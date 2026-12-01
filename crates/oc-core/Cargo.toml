@@ -6,8 +6,16 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.22"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
 kamadak-exif = "0.6"
+moxcms = "0.8.1"
 rayon = "1.10"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Imaging",
+  "Win32_System_Com",
+] }

@@ -76,7 +76,10 @@ impl Adjustments {
             && self.tint.abs() < 1e-4
             && self.vibrance.abs() < 1e-4
             && self.saturation.abs() < 1e-4
-            && self.hsl.iter().all(|band| band.iter().all(|v| v.abs() < 1e-4))
+            && self
+                .hsl
+                .iter()
+                .all(|band| band.iter().all(|v| v.abs() < 1e-4))
             && self.clarity.abs() < 1e-4
             && self.grain.abs() < 1e-4
             && self.tone.abs() < 1e-4
@@ -169,8 +172,8 @@ pub fn apply_adjustments(rgb: [f32; 3], adjustments: &Adjustments) -> [f32; 3] {
         let l = luma(c);
         let shadow_mask = (1.0 - l) * (1.0 - l);
         let highlight_mask = l * l;
-        let gain = (1.0 + 0.6 * a.shadows * shadow_mask)
-            * (1.0 - 0.6 * a.highlights * highlight_mask);
+        let gain =
+            (1.0 + 0.6 * a.shadows * shadow_mask) * (1.0 - 0.6 * a.highlights * highlight_mask);
         for channel in &mut c {
             *channel *= gain;
         }
@@ -351,23 +354,52 @@ fn apply_tone(c: [f32; 3], tone: f32) -> [f32; 3] {
     ]
 }
 
-fn sample_curve(curve: &[f32; 5], value: f32) -> f32 {
+fn sample_curve(curve: &[f32; 5], tangents: &[f32; 5], value: f32) -> f32 {
     let position = value.clamp(0.0, 1.0) * 4.0;
     let segment = (position.floor() as usize).min(3);
     let fraction = position - segment as f32;
-    curve[segment] * (1.0 - fraction) + curve[segment + 1] * fraction
+    let squared = fraction * fraction;
+    let cubed = squared * fraction;
+    (2.0 * cubed - 3.0 * squared + 1.0) * curve[segment]
+        + (cubed - 2.0 * squared + fraction) * tangents[segment]
+        + (-2.0 * cubed + 3.0 * squared) * curve[segment + 1]
+        + (cubed - squared) * tangents[segment + 1]
+}
+
+pub fn curve_tangents(curve: &[f32; 5]) -> [f32; 5] {
+    // Fritsch-Carlson tangents with uniform spacing. Segments span one unit in
+    // the Hermite parameter, so the secant slope is simply the value delta.
+    let mut slopes = [0.0; 4];
+    let mut tangents = [0.0; 5];
+    for index in 0..4 {
+        slopes[index] = curve[index + 1] - curve[index];
+    }
+    tangents[0] = slopes[0];
+    tangents[4] = slopes[3];
+    for index in 1..4 {
+        let before = slopes[index - 1];
+        let after = slopes[index];
+        if before * after <= 0.0 {
+            tangents[index] = 0.0;
+        } else {
+            // Harmonic mean keeps every segment monotone and inside its endpoints.
+            tangents[index] = 2.0 * before * after / (before + after);
+        }
+    }
+    tangents
 }
 
 fn apply_curves(c: [f32; 3], curves: &[[f32; 5]; 4]) -> [f32; 3] {
+    let tangents = curves.map(|curve| curve_tangents(&curve));
     let master = [
-        sample_curve(&curves[0], c[0]),
-        sample_curve(&curves[0], c[1]),
-        sample_curve(&curves[0], c[2]),
+        sample_curve(&curves[0], &tangents[0], c[0]),
+        sample_curve(&curves[0], &tangents[0], c[1]),
+        sample_curve(&curves[0], &tangents[0], c[2]),
     ];
     [
-        sample_curve(&curves[1], master[0]).clamp(0.0, 1.0),
-        sample_curve(&curves[2], master[1]).clamp(0.0, 1.0),
-        sample_curve(&curves[3], master[2]).clamp(0.0, 1.0),
+        sample_curve(&curves[1], &tangents[1], master[0]).clamp(0.0, 1.0),
+        sample_curve(&curves[2], &tangents[2], master[1]).clamp(0.0, 1.0),
+        sample_curve(&curves[3], &tangents[3], master[2]).clamp(0.0, 1.0),
     ]
 }
 
@@ -385,9 +417,7 @@ pub fn skin_weight(rgb: [f32; 3]) -> f32 {
         distance = 1.0 - distance;
     }
     let hue_weight = (1.0 - distance / 0.07).max(0.0);
-    hue_weight
-        * smoothstep(0.15, 0.45, saturation)
-        * smoothstep(0.12, 0.35, value)
+    hue_weight * smoothstep(0.15, 0.45, saturation) * smoothstep(0.12, 0.35, value)
 }
 
 fn grain_noise(x: u32, y: u32) -> f32 {
@@ -442,34 +472,32 @@ impl LumaBlur {
         let raw = img.as_raw();
         let mut data = vec![0f32; bw * bh];
 
-        data.par_chunks_mut(bw)
-            .enumerate()
-            .for_each(|(by, row)| {
-                let y0 = by * height / bh;
-                let y1 = (((by + 1) * height / bh).max(y0 + 1)).min(height);
-                for (bx, slot) in row.iter_mut().enumerate() {
-                    let x0 = bx * width / bw;
-                    let x1 = (((bx + 1) * width / bw).max(x0 + 1)).min(width);
-                    let step_x = ((x1 - x0) / 6).max(1);
-                    let step_y = ((y1 - y0) / 6).max(1);
-                    let mut sum = 0.0;
-                    let mut count = 0usize;
-                    let mut y = y0;
-                    while y < y1 {
-                        let mut x = x0;
-                        while x < x1 {
-                            let index = (y * width + x) * 3;
-                            sum += 0.2126 * raw[index] as f32
-                                + 0.7152 * raw[index + 1] as f32
-                                + 0.0722 * raw[index + 2] as f32;
-                            count += 1;
-                            x += step_x;
-                        }
-                        y += step_y;
+        data.par_chunks_mut(bw).enumerate().for_each(|(by, row)| {
+            let y0 = by * height / bh;
+            let y1 = (((by + 1) * height / bh).max(y0 + 1)).min(height);
+            for (bx, slot) in row.iter_mut().enumerate() {
+                let x0 = bx * width / bw;
+                let x1 = (((bx + 1) * width / bw).max(x0 + 1)).min(width);
+                let step_x = ((x1 - x0) / 6).max(1);
+                let step_y = ((y1 - y0) / 6).max(1);
+                let mut sum = 0.0;
+                let mut count = 0usize;
+                let mut y = y0;
+                while y < y1 {
+                    let mut x = x0;
+                    while x < x1 {
+                        let index = (y * width + x) * 3;
+                        sum += 0.2126 * raw[index] as f32
+                            + 0.7152 * raw[index + 1] as f32
+                            + 0.0722 * raw[index + 2] as f32;
+                        count += 1;
+                        x += step_x;
                     }
-                    *slot = sum / count as f32 / 255.0;
+                    y += step_y;
                 }
-            });
+                *slot = sum / count as f32 / 255.0;
+            }
+        });
 
         let radius = ((bw.max(bh) as f32 * 0.006).round() as usize).max(2);
         let mut temp = vec![0f32; bw * bh];
@@ -501,10 +529,10 @@ impl LumaBlur {
         let y1 = (y0 + 1).min(self.height - 1);
         let fx = x - x0 as f32;
         let fy = y - y0 as f32;
-        let top = self.data[y0 * self.width + x0] * (1.0 - fx)
-            + self.data[y0 * self.width + x1] * fx;
-        let bottom = self.data[y1 * self.width + x0] * (1.0 - fx)
-            + self.data[y1 * self.width + x1] * fx;
+        let top =
+            self.data[y0 * self.width + x0] * (1.0 - fx) + self.data[y0 * self.width + x1] * fx;
+        let bottom =
+            self.data[y1 * self.width + x0] * (1.0 - fx) + self.data[y1 * self.width + x1] * fx;
         top * (1.0 - fy) + bottom * fy
     }
 }
@@ -628,9 +656,7 @@ mod tests {
 
     #[test]
     fn luma_blur_is_bounded_and_orderly() {
-        let img = RgbImage::from_fn(200, 120, |x, _y| {
-            image::Rgb([(x % 256) as u8, 40, 80])
-        });
+        let img = RgbImage::from_fn(200, 120, |x, _y| image::Rgb([(x % 256) as u8, 40, 80]));
         let blur = LumaBlur::from_rgb(&img);
         assert!(!blur.is_empty());
         let left = blur.sample(0.0, 0.5);
@@ -717,6 +743,23 @@ mod tests {
             },
         );
         assert!(out[1] > out[0], "{out:?}");
+    }
+
+    #[test]
+    fn smooth_curve_preserves_control_points_and_bounds() {
+        let curve = [0.0, 0.1, 0.35, 0.7, 1.0];
+        let tangents = curve_tangents(&curve);
+        for (index, point) in curve.into_iter().enumerate() {
+            assert!((sample_curve(&curve, &tangents, index as f32 / 4.0) - point).abs() < 1e-6);
+        }
+        let mut previous = 0.0;
+        for step in 0..=100 {
+            let value = sample_curve(&curve, &tangents, step as f32 / 100.0);
+            assert!((0.0..=1.0).contains(&value));
+            assert!(value + 1e-6 >= previous);
+            previous = value;
+        }
+        assert!((sample_curve(&curve, &tangents, 0.375) - 0.25).abs() > 0.001);
     }
 
     #[test]
