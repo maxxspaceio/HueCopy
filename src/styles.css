@@ -2101,6 +2101,25 @@ img {
   transition: background 100ms var(--ease-state);
 }
 
+.card-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: var(--radius);
+  background: var(--surface-high);
+  color: var(--on-surface-variant);
+  transition:
+    background 100ms var(--ease-state),
+    color 100ms var(--ease-state);
+}
+
+.card-icon-btn:hover:not(:disabled) {
+  background: var(--surface-highest);
+  color: var(--on-surface);
+}
+
 .apply-btn:hover {
   background: var(--surface-highest);
 }

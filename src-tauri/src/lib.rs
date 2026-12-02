@@ -4,6 +4,7 @@ mod cache;
 mod commands;
 mod gallery;
 mod library;
+mod oclook;
 mod recipe_cube;
 mod update;
 #[cfg(windows)]
@@ -100,6 +101,8 @@ pub fn run() {
             library::set_look_album,
             library::set_look_cover,
             library::delete_look,
+            oclook::export_oclook,
+            oclook::import_oclook,
             batch::batch_export,
             batch_estimate::estimate_batch_output,
             batch::cancel_batch,

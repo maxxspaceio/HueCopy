@@ -23,8 +23,10 @@ interface LibraryWorkspaceProps {
   onApplyPreset: (preset: RecipePreset) => void;
   onApplyLook: (look: LookItem) => void;
   onImportCube: () => void;
+  onImportOclook: () => void;
   onSendToBatch: (selection: Exclude<LibrarySelection, null>) => void;
   onDownloadCube: (selection: Exclude<LibrarySelection, null>) => void;
+  onExportOclook: (look: LookItem) => void;
   onUpdateLook: (
     look: LookItem,
     name: string,
@@ -73,8 +75,10 @@ export default function LibraryWorkspace({
   onApplyPreset,
   onApplyLook,
   onImportCube,
+  onImportOclook,
   onSendToBatch,
   onDownloadCube,
+  onExportOclook,
   onUpdateLook,
   onUsePhotoCover,
   onDeleteLook,
@@ -162,6 +166,16 @@ export default function LibraryWorkspace({
               >
                 <MaterialIcon name="upload_file" size={16} />
                 导入 .cube
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onImportOclook}
+                disabled={demo || busy}
+                title="导入 HueCopy .oclook 分享包"
+              >
+                <MaterialIcon name="download_for_offline" size={16} />
+                导入 .oclook
               </button>
             </div>
           </div>
@@ -283,17 +297,31 @@ export default function LibraryWorkspace({
                   <span className="preset-meta">
                     强度 {Math.round(look.strength * 100)}% · {formatDate(look.updatedAt)}
                   </span>
-                  <button
-                    type="button"
-                    className="apply-btn"
-                    disabled={!photo}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onApplyLook(look);
-                    }}
-                  >
-                    {active ? "已应用" : "应用"}
-                  </button>
+                  <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                    <button
+                      type="button"
+                      className="card-icon-btn"
+                      title="导出 .oclook"
+                      disabled={demo || busy}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onExportOclook(look);
+                      }}
+                    >
+                      <MaterialIcon name="ios_share" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="apply-btn"
+                      disabled={!photo}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onApplyLook(look);
+                      }}
+                    >
+                      {active ? "已应用" : "应用"}
+                    </button>
+                  </span>
                 </div>
               </div>
             );
@@ -477,6 +505,20 @@ export default function LibraryWorkspace({
                   </span>
                 )}
               </button>
+              {selected.kind === "look" && (
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-block"
+                  disabled={demo || busy}
+                  onClick={() => onExportOclook(selected.look)}
+                >
+                  <MaterialIcon name="ios_share" size={16} />
+                  导出 .oclook 分享包
+                  <span className="body-sm muted" style={{ marginTop: 8 }}>
+                    包含参考图统计、全部调色参数、封面与烘焙 33³ LUT，可跨设备导入。
+                  </span>
+                </button>
+              )}
               {selected.kind === "look" && (
                 <>
                   <button

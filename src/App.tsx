@@ -23,11 +23,13 @@ import {
   encodeLut,
   errorMessage,
   exportCube,
+  exportOclook,
   exportPhoto,
   exportRecipeCube,
   importCube,
   importFolder,
   importImage,
+  importOclook,
   isTauri,
   listLooks,
   matchColors,
@@ -37,6 +39,8 @@ import {
   pickCubePath,
   pickFolder,
   pickImagePath,
+  pickOclookPaths,
+  pickSaveOclookPath,
   pickSavePath,
   renameLook,
   saveLook,
@@ -1056,6 +1060,58 @@ export default function App() {
     [activeLookId, demo, handleExportCube, lut],
   );
 
+  const handleExportOclook = useCallback(
+    async (look: LookItem) => {
+      if (demo) {
+        setToast("示例模式不支持导出 .oclook，请在桌面应用中操作。");
+        return;
+      }
+      setError(null);
+      try {
+        const stem =
+          (look.name || "look").replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").trim() || "look";
+        const chosen = await pickSaveOclookPath(ensureExtension(stem, ".oclook"));
+        if (!chosen) return;
+        const outputPath = ensureExtension(chosen, ".oclook");
+        setBusy("look");
+        await exportOclook(look.id, outputPath);
+        setToast(`已导出 .oclook：${fileName(outputPath)}`);
+      } catch (cause) {
+        setError(errorMessage(cause));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [demo],
+  );
+
+  const handleImportOclook = useCallback(async () => {
+    if (demo) {
+      setToast("示例模式不支持导入 .oclook，请在桌面应用中操作。");
+      return;
+    }
+    setError(null);
+    const paths = await pickOclookPaths();
+    if (paths.length === 0) return;
+    setBusy("look");
+    let imported = 0;
+    try {
+      for (const path of paths) {
+        await importOclook(path);
+        imported += 1;
+      }
+      await refreshLooks();
+      setToast(
+        imported === 1 ? "已导入 1 个 Look 到配方库" : `已导入 ${imported} 个 Look 到配方库`,
+      );
+    } catch (cause) {
+      setError(errorMessage(cause));
+      if (imported > 0) void refreshLooks();
+    } finally {
+      setBusy(null);
+    }
+  }, [demo, refreshLooks]);
+
   const handleAdjust = useCallback((key: NumericKey, value: number) => {
     setAdjustments((current) => ({ ...current, [key]: value }));
     setActiveLookId(null);
@@ -1436,6 +1492,8 @@ export default function App() {
             onImportCube={() => void handleImportCube()}
             onSendToBatch={(selection) => void handleSendToBatch(selection)}
             onDownloadCube={handleDownloadCube}
+            onImportOclook={() => void handleImportOclook()}
+            onExportOclook={(look) => void handleExportOclook(look)}
             onUpdateLook={handleUpdateLook}
             onUsePhotoCover={handleUsePhotoCover}
             onDeleteLook={handleDeleteLook}

@@ -348,6 +348,35 @@ export async function deleteLook(id: string): Promise<void> {
   return invoke<void>("delete_look", { id });
 }
 
+export async function pickOclookPaths(): Promise<string[]> {
+  const selected = await open({
+    multiple: true,
+    directory: false,
+    title: "导入 .oclook",
+    filters: [{ name: "HueCopy Look", extensions: ["oclook"] }],
+  });
+  if (Array.isArray(selected)) {
+    return selected.filter((path): path is string => typeof path === "string");
+  }
+  return selected ? [selected] : [];
+}
+
+export async function pickSaveOclookPath(defaultName: string): Promise<string | null> {
+  return save({
+    defaultPath: defaultName,
+    title: "导出 .oclook",
+    filters: [{ name: "HueCopy Look", extensions: ["oclook"] }],
+  });
+}
+
+export async function exportOclook(lookId: string, outputPath: string): Promise<void> {
+  return invoke<void>("export_oclook", { lookId, outputPath });
+}
+
+export async function importOclook(path: string): Promise<LookItem> {
+  return invoke<LookItem>("import_oclook", { path });
+}
+
 export async function batchExport(request: {
   photoPaths: string[];
   outputDir: string | null;

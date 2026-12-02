@@ -167,6 +167,20 @@ impl Library {
         .map_err(|error| format!("无法读取刚保存的 Look: {error}"))
     }
 
+    pub fn get(&self, id: &str) -> Result<LookDto, String> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT id, name, ref_path, ref_stats, params, cover, album, created_at, updated_at
+             FROM looks WHERE id = ?1",
+            params![id],
+            row_to_look,
+        )
+        .map_err(|error| match error {
+            rusqlite::Error::QueryReturnedNoRows => "Look 不存在".to_string(),
+            other => other.to_string(),
+        })
+    }
+
     pub fn rename(&self, id: &str, name: &str) -> Result<LookDto, String> {
         let name = normalized_name(name, 1)?;
         let conn = self.lock()?;
