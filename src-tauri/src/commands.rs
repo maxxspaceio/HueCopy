@@ -168,6 +168,28 @@ pub async fn import_image(
 }
 
 #[tauri::command]
+pub async fn suggest_adjustments(
+    image_path: String,
+    cache: State<'_, StatsCache>,
+) -> Result<Vec<oc_core::suggest::ColorSuggestion>, String> {
+    let source = PathBuf::from(&image_path);
+    if let Some(cached) = cache.get(&source) {
+        return Ok(oc_core::suggest::suggest_adjustments(&cached));
+    }
+
+    let stats = tauri::async_runtime::spawn_blocking(move || -> Result<ImageStats, String> {
+        let loaded = load_rgb_image_info(&source)
+            .map_err(|error| format!("无法读取图片: {error}"))?;
+        Ok(compute_stats(&loaded.image))
+    })
+    .await
+    .map_err(|error| format!("后台任务失败: {error}"))??;
+
+    cache.insert(Path::new(&image_path), stats.clone());
+    Ok(oc_core::suggest::suggest_adjustments(&stats))
+}
+
+#[tauri::command]
 pub async fn match_colors(
     reference_path: String,
     target_path: String,

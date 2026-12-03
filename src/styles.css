@@ -2120,6 +2120,54 @@ img {
   color: var(--on-surface);
 }
 
+.suggestion-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.suggestion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.suggestion-chip {
+  position: relative;
+  padding: 10px 12px 10px 12px;
+  padding-right: 56px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius);
+  background: var(--surface-low);
+}
+
+.suggestion-chip-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.suggestion-key {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.suggestion-reason {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--on-surface-variant);
+}
+
+.suggestion-apply {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: 12px;
+}
+
 .apply-btn:hover {
   background: var(--surface-highest);
 }

@@ -90,6 +90,7 @@ pub fn run() {
             commands::import_image,
             commands::match_colors,
             commands::match_with_stats,
+            commands::suggest_adjustments,
             commands::export_photo,
             commands::export_cube,
             recipe_cube::export_recipe_cube,

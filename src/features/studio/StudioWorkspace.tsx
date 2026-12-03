@@ -7,8 +7,10 @@ import Viewer from "../../components/Viewer";
 import type { ViewerHandle } from "../../components/Viewer";
 import { AdjustmentSliders } from "../../components/AdjustmentControls";
 import type { NumericKey } from "../../components/AdjustmentControls";
+import SuggestionPanel from "./SuggestionPanel";
 import type {
   Adjustments,
+  ColorSuggestion,
   ExportFormat,
   GalleryPhoto,
   ImportedImage,
@@ -61,6 +63,11 @@ interface StudioWorkspaceProps {
   onBegin: () => void;
   onAdjust: (key: NumericKey, value: number) => void;
   onResetAdjustments: () => void;
+  suggestions: ColorSuggestion[] | null;
+  suggesting: boolean;
+  onGenerateSuggestions: () => void;
+  onApplySuggestion: (key: string, value: number) => void;
+  onApplyAllSuggestions: () => void;
   onSaveLook: () => void;
   onExport: () => void;
   onExportCube: () => void;
@@ -361,6 +368,15 @@ export default function StudioWorkspace(props: StudioWorkspaceProps) {
       </section>
 
       <aside className="rail rail-right">
+        <SuggestionPanel
+          suggestions={props.suggestions}
+          busy={props.suggesting}
+          disabled={!photo || demo}
+          onGenerate={props.onGenerateSuggestions}
+          onApplyOne={props.onApplySuggestion}
+          onApplyAll={props.onApplyAllSuggestions}
+        />
+
         <Histogram image={sample} meta={lut ? "LUT 预览 · sRGB" : "sRGB · 实时"} />
 
         <div className="inspector-tabs">

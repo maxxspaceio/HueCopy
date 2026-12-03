@@ -24,6 +24,19 @@ export interface Adjustments {
   curves: Array<[number, number, number, number, number]>;
 }
 
+/** One local-rule adjustment suggestion from `suggest_adjustments`. */
+export interface ColorSuggestion {
+  /** Matches the frontend `NumericKey` so it can be applied directly. */
+  key: string;
+  value: number;
+  /** Display value, e.g. `+0.35 EV` or `+18%`. */
+  label: string;
+  /** Short direction, e.g. `提亮` / `偏暖`. */
+  direction: string;
+  /** One-line explanation grounded in the measured statistic. */
+  reason: string;
+}
+
 export const LINEAR_CURVE: [number, number, number, number, number] = [
   0, 0.25, 0.5, 0.75, 1,
 ];
@@ -311,6 +324,10 @@ export async function matchWithStats(
     refStats,
     lutSize,
   });
+}
+
+export async function suggestAdjustments(imagePath: string): Promise<ColorSuggestion[]> {
+  return invoke<ColorSuggestion[]>("suggest_adjustments", { imagePath });
 }
 
 export async function listLooks(): Promise<LookItem[]> {

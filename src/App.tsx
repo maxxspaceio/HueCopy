@@ -46,10 +46,12 @@ import {
   saveLook,
   setLookAlbum,
   setLookCover,
+  suggestAdjustments,
   type Adjustments,
   type BatchExportResult,
   type BatchMode,
   type BatchProgress,
+  type ColorSuggestion,
   type ExportFormat,
   type GalleryPhoto,
   type GalleryProgress,
@@ -135,6 +137,8 @@ export default function App() {
   const [lutSize, setLutSize] = useState(LUT_SIZE);
   const [strength, setStrength] = useState(0.75);
   const [adjustments, setAdjustments] = useState<Adjustments>(neutralAdjustments);
+  const [suggestions, setSuggestions] = useState<ColorSuggestion[] | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
   const [compare, setCompare] = useState(false);
   const spaceCompareRef = useRef(false);
   const [split, setSplit] = useState(0.5);
@@ -1168,6 +1172,51 @@ export default function App() {
     setActivePresetId(null);
   }, [beginHistory]);
 
+  const handleGenerateSuggestions = useCallback(async () => {
+    if (!photo) return;
+    if (demo) {
+      setError("AI 调色建议仅桌面版可用。");
+      return;
+    }
+    setSuggesting(true);
+    try {
+      const result = await suggestAdjustments(photo.path);
+      setSuggestions(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSuggesting(false);
+    }
+  }, [demo, photo]);
+
+  const handleApplySuggestion = useCallback(
+    (key: string, value: number) => {
+      beginHistory();
+      setAdjustments((current) => ({ ...current, [key as NumericKey]: value }));
+      setActiveLookId(null);
+      setActivePresetId(null);
+    },
+    [beginHistory],
+  );
+
+  const handleApplyAllSuggestions = useCallback(() => {
+    beginHistory();
+    setAdjustments((current) => {
+      const next = cloneAdjustments(current);
+      for (const item of suggestions ?? []) {
+        (next as unknown as Record<string, number>)[item.key] = item.value;
+      }
+      return next;
+    });
+    setActiveLookId(null);
+    setActivePresetId(null);
+  }, [beginHistory, suggestions]);
+
+  // Suggestions are computed for the current photo; drop them on switch.
+  useEffect(() => {
+    setSuggestions(null);
+  }, [photo?.path]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const next = viewerRef.current?.samplePixels(180, true) ?? null;
@@ -1430,6 +1479,11 @@ export default function App() {
             onBegin={beginHistory}
             onAdjust={handleAdjust}
             onResetAdjustments={handleResetAdjustments}
+            suggestions={suggestions}
+            suggesting={suggesting}
+            onGenerateSuggestions={() => void handleGenerateSuggestions()}
+            onApplySuggestion={handleApplySuggestion}
+            onApplyAllSuggestions={handleApplyAllSuggestions}
             onSaveLook={() => setSaveLookOpen(true)}
             onExport={() => void handleExport()}
             onExportCube={() => void handleExportCube()}
