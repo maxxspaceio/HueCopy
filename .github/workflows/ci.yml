@@ -36,6 +36,10 @@ jobs:
         run: npx -y playwright@1.65.1 install chromium
       - name: E2E smoke
         run: npm run test:e2e
+      # Guards against Tauri injecting the production CSP into dev, which
+      # blocks Vite's inline React Refresh preamble and yields a black window.
+      - name: Dev CSP regression
+        run: npm run test:csp
 
   rust:
     name: Rust · oc-core algorithm tests

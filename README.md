@@ -165,12 +165,20 @@ npm run test             # Vitest 单测：共享契约、grain 黄金样本、�
 npm run check:parity     # GLSL / Rust / TS 管线与架构防回归校验
 npm run build            # TypeScript 类型检查 + 前端生产构建
 npm run test:e2e         # Playwright 冒烟（需先 build）
+npm run test:csp         # Tauri dev CSP 黑屏回归测试（自行启动 Vite dev）
 cargo test --workspace   # oc-core 与 src-tauri 单元测试
 ```
 
 `npm run test:e2e` 会自行启动 Vite preview，验证图标字体、缩放、响应式抽屉与
 `forced-colors`。浏览器优先读取 `CHROME_PATH`，其次使用系统 Edge / Chrome；也可先执行
 `npx playwright install chromium` 使用 Playwright 自带浏览器。
+
+`npm run test:csp` 会启动真实的 Vite dev server，并把 `app.security.devCsp` 像 Tauri
+一样注入到 HTML，确认 React 能正常挂载。这个测试用于防止「黑屏」回归：Vite 的 React
+Refresh preamble 是内联脚本，若把不含 `'unsafe-inline'` 的生产 `csp` 注入 dev，该脚本会被
+拦下并抛出 `@vitejs/plugin-react can't detect preamble`，React 完全不挂载、窗口全黑。
+因此 `tauri.conf.json` 必须为 dev 单独配置 `devCsp`，而生产 `csp` 保持严格。
+`CSP_STRICT=1 npm run test:csp` 可主动复现该故障（预期失败）。
 
 GitHub Actions（`.github/workflows/ci.yml`）在每次 push / PR 依次运行 lint、单测、
 parity、构建与 E2E 冒烟，并对 `oc-core` 执行 `cargo test`。

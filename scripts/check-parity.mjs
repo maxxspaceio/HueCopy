@@ -521,6 +521,30 @@ check(
     iconManifest.subsetBytes < iconManifest.sourceBytes * 0.1,
 );
 
+// --- Dev CSP: the black-window regression guard. ---
+// Tauri injects `csp` into dev when `devCsp` is absent. Vite's inline React
+// Refresh preamble is then blocked and React never mounts, so the window is
+// completely black. Dev must allow inline scripts; production must stay strict.
+const devCsp = tauriConf.app?.security?.devCsp;
+const devCspScript = read("scripts/check-dev-csp.mjs");
+check(
+  "Dev CSP allows Vite's inline preamble while production CSP stays strict",
+  devCsp &&
+    typeof devCsp === "object" &&
+    devCsp["script-src"].includes("'unsafe-inline'") &&
+    devCsp["connect-src"].includes("ws://127.0.0.1:1420") &&
+    !csp["script-src"].includes("'unsafe-inline'") &&
+    csp["default-src"].includes("ipc:"),
+);
+check(
+  "A browser test reproduces and guards the dev CSP black-screen regression",
+  devCspScript.includes("can't detect preamble") &&
+    devCspScript.includes("CSP_STRICT") &&
+    devCspScript.includes("createServer") &&
+    typeof pkgJson.scripts["test:csp"] === "string" &&
+    ciWorkflow.includes("npm run test:csp"),
+);
+
 if (failures.length > 0) {
   console.error(`\n${failures.length} parity check(s) failed.`);
   process.exit(1);
