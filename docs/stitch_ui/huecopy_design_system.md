@@ -202,11 +202,22 @@ motion:
 
 ## Components
 
-Component implementations live as individual HTML sticker sheet files in
-`components/`. Each file contains the canonical, styled HTML components with
-`<!-- COMPONENT: name -->` comment markers. Read each file before use.
+The tokens above are implemented as React + TypeScript components in
+`src/components/`, with class names defined in `src/styles.css`. The
+implementation is React + TypeScript, not standalone HTML reference files;
+the canonical inventory is:
 
-- **Button** → `@components/button.html` — `button-primary`, `button-icon`, `button-with-icon`
-- **Card** → `@components/card.html` — `card-elevated`, `card-action`, `card-interactive`, `card-interactive-2`
-- **Slider** → `@components/slider.html` — `slider-continuous`, `slider-discrete`, `slider-range`
-- **Tabs** → `@components/tabs.html` — `tabs-horizontal`, `tabs-with-icon`
+| Component | File | Notes |
+|---|---|---|
+| Buttons & icon buttons | `src/components/MaterialIcon.tsx`, `src/styles.css` | `.button-primary`, `.button-icon`, `.button-with-icon` |
+| Cards & panels | `src/styles.css` | `.card-elevated`, `.card-action`, `.card-interactive`, `.card-interactive-2` |
+| Sliders | `src/components/Slider.tsx`, `src/components/AdjustmentControls.tsx` | continuous / discrete sliders, HSL 8-band mixer |
+| Tabs | `src/components/AppHeader.tsx` | three workspace tabs, version pill, global actions |
+| Preview | `src/components/Viewer.tsx` | WebGL2 canvas, split compare, zoom, window resizers in `WindowResizers.tsx` |
+| Color tools | `src/components/ColorWheel.tsx`, `src/components/CurveEditor.tsx` | Lift/Gamma/Gain wheels, 5-point master/RGB curves |
+| Scopes | `src/components/Histogram.tsx`, `src/components/Scopes.tsx` | RGB histogram, luma waveform, vectorscope |
+| Overlays | `src/components/GalleryModal.tsx`, `src/components/SaveLookDialog.tsx` | project gallery and save-Look dialogs |
+
+The four workspaces live in `src/features/studio/`, `src/features/color/`,
+`src/features/library/` and `src/features/batch/`. All CSS custom properties
+and global styles are defined once in `src/styles.css`.

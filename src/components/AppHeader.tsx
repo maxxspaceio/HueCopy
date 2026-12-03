@@ -81,7 +81,7 @@ export default function AppHeader({
           <span className="brand-name" data-tauri-drag-region>
             HueCopy
           </span>
-          <span className="version-pill">Studio 0.0.1</span>
+          <span className="version-pill">Studio {__APP_VERSION__}</span>
         </div>
       </div>
 

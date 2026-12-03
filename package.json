@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check:parity": "node scripts/check-parity.mjs",
+    "sync:version": "node scripts/sync-version.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

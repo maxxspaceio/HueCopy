@@ -13,6 +13,10 @@
   </p>
 </div>
 
+> 版本号以 `package.json` 的 `version` 为唯一来源：Vite 通过 `__APP_VERSION__`
+> 注入前端界面，`npm run sync:version` 同步到 Tauri 配置、Cargo workspace、上方
+> 徽章与两个 lockfile，`npm run check:parity` 校验全仓版本一致。
+
 HueCopy（仓库名 OpenColorby）是一款 Windows 桌面调色工具：从一张参考图提取色彩风格，实时预览并继续精修，最后把同一套配方批量应用到整组照片。所有计算都在本机完成，照片不会上传。
 
 追色不是简单的滤镜叠加：它在 Oklab 空间统计参考图与目标图，生成 33³ 3D LUT，导出时保留原始分辨率并嵌入 ICC 色彩配置。
@@ -94,15 +98,16 @@ React + WebGL2 预览                 Rust / Tauri
 ```
 .
 ├─ src/                        # React 前端
-│  ├─ App.tsx / main.tsx       # 应用入口、全局状态与快捷键
+│  ├─ App.tsx / AppShell.tsx   # 薄入口与视图外壳
+│  ├─ state/                   # useAppController、editorReducer、Context
 │  ├─ features/
 │  │  ├─ studio/               # 仿色工作台
 │  │  ├─ color/                # 色轮与曲线精修
 │  │  ├─ library/              # 预设配方库
 │  │  └─ batch/                # 批量导出
 │  ├─ components/              # Viewer、CurveEditor、ColorWheel、Scopes 等
-│  ├─ gpu/                     # WebGL2 预览渲染器与 GLSL
-│  ├─ lib/                     # Tauri API 封装、演示模式、预设与 LUT 工具
+│  ├─ gpu/                     # WebGL2 预览渲染器、GLSL 与共享管线契约
+│  ├─ lib/                     # Tauri API、后端适配器、演示模式、预设与 LUT 工具
 │  └─ styles.css               # 设计令牌与全局样式
 ├─ crates/oc-core/src/         # 纯 Rust 图像核心
 │  ├─ adjust.rs                # 调色管线与曲线插值

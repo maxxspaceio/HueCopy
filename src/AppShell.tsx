@@ -66,7 +66,7 @@ export default function AppShell() {
           onSaveLook={() => setSaveLookOpen(true)}
           onCheckUpdate={() => void handleCheckUpdate()}
           onAbout={() =>
-            setToast("HueCopy 0.0.1 · MaxxSpace · 照片仅在本机处理，不上传云端。")
+            setToast(`HueCopy ${__APP_VERSION__} · MaxxSpace · 照片仅在本机处理，不上传云端。`)
           }
         />
 

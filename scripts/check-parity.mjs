@@ -37,6 +37,15 @@ const color = read("src/features/color/ColorWorkspace.tsx");
 const tauriConf = JSON.parse(read("src-tauri/tauri.conf.json"));
 const capabilities = JSON.parse(read("src-tauri/capabilities/default.json"));
 const cacheRs = read("src-tauri/src/cache.rs");
+const pkgJson = JSON.parse(read("package.json"));
+const pkgLock = JSON.parse(read("package-lock.json"));
+const cargoToml = read("Cargo.toml");
+const cargoLock = read("Cargo.lock");
+const readme = read("README.md");
+const header = read("src/components/AppHeader.tsx");
+const viteConfig = read("vite.config.ts");
+const designSpec = read("docs/superpowers/specs/2026-12-01-huecopy-redesign-design.md");
+const designSystem = read("docs/stitch_ui/huecopy_design_system.md");
 
 const stripComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -271,6 +280,51 @@ check(
     cacheRs.includes("pop_front()") &&
     cacheRs.includes("push_back(") &&
     !cacheRs.includes("HashMap<PathBuf, CachedStats>"),
+);
+
+// --- Version single source + documentation accuracy. ---
+const version = pkgJson.version;
+const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ownCrateVersions = [
+  ...cargoLock.matchAll(
+    /\[\[package\]\]\r?\nname = "(?:huecopy|oc-core)"\r?\nversion = "([^"]+)"/g,
+  ),
+].map((match) => match[1]);
+check(
+  "package.json is the single version source",
+  tauriConf.version === version &&
+    new RegExp(`version\\s*=\\s*"${escapedVersion}"`).test(cargoToml) &&
+    pkgLock.version === version &&
+    pkgLock.packages?.[""]?.version === version &&
+    ownCrateVersions.length === 2 &&
+    ownCrateVersions.every((item) => item === version) &&
+    readme.includes(`version-v${version}-blue`) &&
+    readme.includes(`alt="Version v${version}"`) &&
+    viteConfig.includes("__APP_VERSION__: JSON.stringify(pkg.version)") &&
+    Boolean(pkgJson.scripts?.["sync:version"]),
+  `version=${version} cargoLock=[${ownCrateVersions.join(",")}]`,
+);
+check(
+  "UI version text reads the injected __APP_VERSION__",
+  header.includes("Studio {__APP_VERSION__}") &&
+    shell.includes("HueCopy ${__APP_VERSION__}") &&
+    !header.includes("Studio 0.0.1") &&
+    !shell.includes("HueCopy 0.0.1"),
+);
+check(
+  "Redesign spec is historical and no longer asserts stale capabilities",
+  designSpec.includes("Status: Historical") &&
+    designSpec.includes("Current implementation notes") &&
+    !designSpec.includes("Version shown in app: `Studio 2.4`") &&
+    !designSpec.includes("TIFF 16-bit disabled and labeled") &&
+    !designSpec.includes("- RAW decoding, TIFF 16-bit, Display P3, true AI inference."),
+);
+check(
+  "Design system lists real components instead of sticker sheets",
+  !designSystem.includes("@components/") &&
+    !designSystem.includes("sticker sheet") &&
+    designSystem.includes("src/components/Slider.tsx") &&
+    designSystem.includes("src/components/Viewer.tsx"),
 );
 
 if (failures.length > 0) {
