@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend · lint / unit / parity / build / smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The lockfile is generated with legacy peer resolution (npm 10 trips over
+      # Vitest's optional browser peers), so keep the same mode here.
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm run test
+      - name: Pipeline & architecture parity
+        run: npm run check:parity
+      - name: Production build
+        run: npm run build
+      - name: Install Chromium for the smoke test
+        run: npx -y playwright@1.65.1 install chromium
+      - name: E2E smoke
+        run: npm run test:e2e
+
+  rust:
+    name: Rust · oc-core algorithm tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+      # src-tauri needs WebView2 / platform SDKs; the pure algorithm crate is
+      # platform independent and covers the shared pipeline and golden samples.
+      - name: Core algorithm tests
+        run: cargo test -p oc-core --lib

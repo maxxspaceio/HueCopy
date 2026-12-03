@@ -107,15 +107,11 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
       setStageSize({
         width: Math.max(
           0,
-          stage.clientWidth -
-            parseFloat(styles.paddingLeft) -
-            parseFloat(styles.paddingRight),
+          stage.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight),
         ),
         height: Math.max(
           0,
-          stage.clientHeight -
-            parseFloat(styles.paddingTop) -
-            parseFloat(styles.paddingBottom),
+          stage.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom),
         ),
       });
     };
@@ -133,20 +129,13 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     stageSize.width > 0 &&
     stageSize.height > 0
       ? Math.min(
-          Math.min(stageSize.width, maxWidth ?? stageSize.width) /
-            image.previewWidth,
+          Math.min(stageSize.width, maxWidth ?? stageSize.width) / image.previewWidth,
           stageSize.height / image.previewHeight,
         )
       : null;
 
   const effectiveScale =
-    fitScale === null
-      ? null
-      : zoomMode === "fit"
-        ? fitScale
-        : zoomMode === "100"
-          ? 1
-          : 2;
+    fitScale === null ? null : zoomMode === "fit" ? fitScale : zoomMode === "100" ? 1 : 2;
 
   const fit =
     image && effectiveScale !== null
@@ -156,14 +145,9 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
         }
       : null;
 
-  const maxPanX =
-    fit && stageSize.width > 0
-      ? Math.max(0, (fit.width - stageSize.width) / 2)
-      : 0;
+  const maxPanX = fit && stageSize.width > 0 ? Math.max(0, (fit.width - stageSize.width) / 2) : 0;
   const maxPanY =
-    fit && stageSize.height > 0
-      ? Math.max(0, (fit.height - stageSize.height) / 2)
-      : 0;
+    fit && stageSize.height > 0 ? Math.max(0, (fit.height - stageSize.height) / 2) : 0;
   const canPan = maxPanX > 0.5 || maxPanY > 0.5;
 
   const clampPan = (x: number, y: number) => ({
@@ -240,8 +224,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     () => ({
       toBlob: async (type = "image/jpeg", quality = 0.92) =>
         rendererRef.current?.toBlob(type, quality) ?? null,
-      benchmark: async (frames = 120) =>
-        rendererRef.current?.benchmark(frames) ?? 0,
+      benchmark: async (frames = 120) => rendererRef.current?.benchmark(frames) ?? 0,
       samplePixels: (maxEdge = 180, forceGraded = true) =>
         rendererRef.current?.samplePixels(maxEdge, forceGraded) ?? null,
     }),
@@ -308,10 +291,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     if (!panningRef.current || !panStartRef.current) return;
     const start = panStartRef.current;
     setPan(
-      clampPan(
-        start.panX + (event.clientX - start.x),
-        start.panY + (event.clientY - start.y),
-      ),
+      clampPan(start.panX + (event.clientX - start.x), start.panY + (event.clientY - start.y)),
     );
   };
 
@@ -346,12 +326,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
                   width: `${fit.width}px`,
                   height: `${fit.height}px`,
                   transform: `translate(${pan.x}px, ${pan.y}px)`,
-                  cursor:
-                    !isComparing && canPan
-                      ? panning
-                        ? "grabbing"
-                        : "grab"
-                      : undefined,
+                  cursor: !isComparing && canPan ? (panning ? "grabbing" : "grab") : undefined,
                 }
               : { display: image ? undefined : "none" }
           }
@@ -419,7 +394,8 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
             <span className="eyebrow">START HERE</span>
             <h2>打开一张照片</h2>
             <p>
-              选择 JPEG / PNG / WebP / TIFF，或由 Windows 编解码器支持的 HEIC / RAW，再给一张参考图。生成 Look 后可分屏对比，并以原始分辨率导出成片或 3D LUT。
+              选择 JPEG / PNG / WebP / TIFF，或由 Windows 编解码器支持的 HEIC /
+              RAW，再给一张参考图。生成 Look 后可分屏对比，并以原始分辨率导出成片或 3D LUT。
             </p>
             <div className="empty-actions">
               <button

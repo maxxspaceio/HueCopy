@@ -29,9 +29,7 @@ export function cloneAdjustments(adjustments: Adjustments): Adjustments {
     ...adjustments,
     hsl: adjustments.hsl.map((row) => [...row] as [number, number, number]),
     wheels: adjustments.wheels.map((row) => [...row] as [number, number, number]),
-    curves: adjustments.curves.map(
-      (row) => [...row] as [number, number, number, number, number],
-    ),
+    curves: adjustments.curves.map((row) => [...row] as [number, number, number, number, number]),
   };
 }
 
@@ -67,8 +65,7 @@ function snapshot(state: EditorSnapshot): EditorSnapshot {
  * arrays, which keeps the global shortcut listener stable.
  */
 export type EditorPatch =
-  | Partial<EditorSnapshot>
-  | ((current: EditorSnapshot) => Partial<EditorSnapshot>);
+  Partial<EditorSnapshot> | ((current: EditorSnapshot) => Partial<EditorSnapshot>);
 
 export type EditorAction =
   /** Start a transaction (pointerdown / keydown) before a series of updates. */

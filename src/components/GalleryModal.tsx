@@ -9,12 +9,7 @@ interface GalleryModalProps {
   onClose: () => void;
 }
 
-export default function GalleryModal({
-  photos,
-  activePath,
-  onSelect,
-  onClose,
-}: GalleryModalProps) {
+export default function GalleryModal({ photos, activePath, onSelect, onClose }: GalleryModalProps) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();

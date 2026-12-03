@@ -1,14 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 type ResizeDirection =
-  | "East"
-  | "North"
-  | "NorthEast"
-  | "NorthWest"
-  | "South"
-  | "SouthEast"
-  | "SouthWest"
-  | "West";
+  "East" | "North" | "NorthEast" | "NorthWest" | "South" | "SouthEast" | "SouthWest" | "West";
 
 const HANDLES: Array<{ direction: ResizeDirection; className: string }> = [
   { direction: "North", className: "resize-n" },

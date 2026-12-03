@@ -1,0 +1,13 @@
+dist/
+node_modules/
+target/
+src-tauri/target/
+src-tauri/gen/
+.tools/
+.workbuddy/
+.screenshots/
+samples/
+docs/
+package-lock.json
+Cargo.lock
+*.md

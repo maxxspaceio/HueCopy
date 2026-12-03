@@ -21,8 +21,7 @@ if (!/^\d+\.\d+\.\d+(?:[-+][\w.]+)?$/.test(version)) {
 }
 
 const crlf = (text) => (text.includes("\r\n") ? "\r\n" : "\n");
-const normalize = (text, newline) =>
-  newline === "\r\n" ? text.replace(/\r?\n/g, "\r\n") : text;
+const normalize = (text, newline) => (newline === "\r\n" ? text.replace(/\r?\n/g, "\r\n") : text);
 
 function patch(relative, transform, label) {
   const before = read(relative);
@@ -61,12 +60,16 @@ patch(
 );
 
 // npm lockfile: only the two root-package entries carry our version.
-patch("package-lock.json", (text) => {
-  const lock = JSON.parse(text);
-  lock.version = version;
-  if (lock.packages?.[""]?.version) lock.packages[""].version = version;
-  return `${JSON.stringify(lock, null, 2)}\n`;
-}, "package-lock.json");
+patch(
+  "package-lock.json",
+  (text) => {
+    const lock = JSON.parse(text);
+    lock.version = version;
+    if (lock.packages?.[""]?.version) lock.packages[""].version = version;
+    return `${JSON.stringify(lock, null, 2)}\n`;
+  },
+  "package-lock.json",
+);
 
 // Cargo lockfile: rewrite only our own crates' version lines.
 patch(

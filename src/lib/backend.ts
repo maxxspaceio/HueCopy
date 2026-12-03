@@ -68,7 +68,10 @@ import {
 
 /** A capability that only exists in the native app. */
 export class DemoUnsupportedError extends Error {
-  constructor(message: string, readonly asToast = true) {
+  constructor(
+    message: string,
+    readonly asToast = true,
+  ) {
     super(message);
     this.name = "DemoUnsupportedError";
   }
@@ -202,12 +205,24 @@ class TauriBackend implements HueCopyBackend {
     return suggestAdjustmentsNative(imagePath);
   }
 
-  listLooks() { return listLooksNative(); }
-  saveLook(request: Parameters<typeof saveLookNative>[0]) { return saveLookNative(request); }
-  renameLook(id: string, name: string) { return renameLookNative(id, name); }
-  setLookAlbum(id: string, album: string) { return setLookAlbumNative(id, album); }
-  setLookCover(id: string, cover: string | null) { return setLookCoverNative(id, cover); }
-  deleteLook(id: string) { return deleteLookNative(id); }
+  listLooks() {
+    return listLooksNative();
+  }
+  saveLook(request: Parameters<typeof saveLookNative>[0]) {
+    return saveLookNative(request);
+  }
+  renameLook(id: string, name: string) {
+    return renameLookNative(id, name);
+  }
+  setLookAlbum(id: string, album: string) {
+    return setLookAlbumNative(id, album);
+  }
+  setLookCover(id: string, cover: string | null) {
+    return setLookCoverNative(id, cover);
+  }
+  deleteLook(id: string) {
+    return deleteLookNative(id);
+  }
 
   async importCube(): Promise<ImportedCube | null> {
     const path = await pickCubePath();
@@ -242,8 +257,7 @@ class TauriBackend implements HueCopyBackend {
   }
 
   async exportPhoto(args: ExportPhotoArgs): Promise<string> {
-    const extension =
-      args.format === "png" ? ".png" : args.format === "tiff" ? ".tiff" : ".jpg";
+    const extension = args.format === "png" ? ".png" : args.format === "tiff" ? ".tiff" : ".jpg";
     const defaultPath =
       args.format === "png"
         ? suggestPngPath(args.photoPath)
@@ -278,8 +292,7 @@ class TauriBackend implements HueCopyBackend {
   }
 
   async exportOclook(look: LookItem): Promise<string> {
-    const stem =
-      (look.name || "look").replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").trim() || "look";
+    const stem = (look.name || "look").replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").trim() || "look";
     const chosen = await pickSaveOclookPath(ensureExtension(stem, ".oclook"));
     if (!chosen) return "";
     const outputPath = ensureExtension(chosen, ".oclook");
@@ -287,13 +300,21 @@ class TauriBackend implements HueCopyBackend {
     return `已导出 .oclook：${fileName(outputPath)}`;
   }
 
-  startBatch(args: StartBatchArgs) { return batchExportNative(args.request); }
-  async cancelBatch(): Promise<void> { await cancelBatchNative(); }
-  checkUpdate() { return checkUpdateNative(); }
+  startBatch(args: StartBatchArgs) {
+    return batchExportNative(args.request);
+  }
+  async cancelBatch(): Promise<void> {
+    await cancelBatchNative();
+  }
+  checkUpdate() {
+    return checkUpdateNative();
+  }
   onGalleryProgress(handler: (p: GalleryProgress) => void) {
     return onGalleryProgressNative(handler);
   }
-  onBatchProgress(handler: (p: BatchProgress) => void) { return onBatchProgressNative(handler); }
+  onBatchProgress(handler: (p: BatchProgress) => void) {
+    return onBatchProgressNative(handler);
+  }
 }
 
 class DemoBackend implements HueCopyBackend {
@@ -312,9 +333,13 @@ class DemoBackend implements HueCopyBackend {
     return unsupported("示例模式无法读取本地照片。", false);
   }
 
-  async pickReference() { return makeDemoReference(); }
+  async pickReference() {
+    return makeDemoReference();
+  }
 
-  async pickOutputDir(): Promise<string | null> { return null; }
+  async pickOutputDir(): Promise<string | null> {
+    return null;
+  }
 
   importFolder(): Promise<GalleryImportResult | null> {
     return unsupported("示例模式不支持文件夹导入，请在桌面应用中操作。");
@@ -338,15 +363,25 @@ class DemoBackend implements HueCopyBackend {
     return unsupported("AI 调色建议仅桌面版可用。", false);
   }
 
-  async listLooks(): Promise<LookItem[]> { return []; }
+  async listLooks(): Promise<LookItem[]> {
+    return [];
+  }
 
   saveLook(): Promise<LookItem> {
     return unsupported("示例模式无法写入本地 Look 库。");
   }
-  renameLook(): Promise<LookItem> { return unsupported("示例模式无法写入本地 Look 库。"); }
-  setLookAlbum(): Promise<LookItem> { return unsupported("示例模式无法写入本地 Look 库。"); }
-  setLookCover(): Promise<LookItem> { return unsupported("示例模式无法写入本地 Look 库。"); }
-  deleteLook(): Promise<void> { return unsupported("示例模式无法写入本地 Look 库。"); }
+  renameLook(): Promise<LookItem> {
+    return unsupported("示例模式无法写入本地 Look 库。");
+  }
+  setLookAlbum(): Promise<LookItem> {
+    return unsupported("示例模式无法写入本地 Look 库。");
+  }
+  setLookCover(): Promise<LookItem> {
+    return unsupported("示例模式无法写入本地 Look 库。");
+  }
+  deleteLook(): Promise<void> {
+    return unsupported("示例模式无法写入本地 Look 库。");
+  }
 
   importCube(): Promise<ImportedCube | null> {
     return unsupported("示例模式不支持导入 .cube，请在桌面应用中操作。");
@@ -415,14 +450,20 @@ class DemoBackend implements HueCopyBackend {
     };
   }
 
-  async cancelBatch(): Promise<void> { /* demo cancellation is handled by isCanceled */ }
+  async cancelBatch(): Promise<void> {
+    /* demo cancellation is handled by isCanceled */
+  }
 
   checkUpdate(): Promise<UpdateStatus> {
     return unsupported("检查更新仅桌面版可用。");
   }
 
-  async onGalleryProgress(): Promise<UnlistenFn> { return () => {}; }
-  async onBatchProgress(): Promise<UnlistenFn> { return () => {}; }
+  async onGalleryProgress(): Promise<UnlistenFn> {
+    return () => {};
+  }
+  async onBatchProgress(): Promise<UnlistenFn> {
+    return () => {};
+  }
 }
 
 let instance: HueCopyBackend | null = null;

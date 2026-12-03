@@ -97,7 +97,9 @@ export default function BatchWorkspace() {
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const cubeDisabled = recipeMode === "adaptive" || !hasLut;
   const drawer = useWorkspaceDrawer();
-  const [estimate, setEstimate] = useState<Awaited<ReturnType<typeof estimateBatchOutput>> | null>(null);
+  const [estimate, setEstimate] = useState<Awaited<ReturnType<typeof estimateBatchOutput>> | null>(
+    null,
+  );
   const desktop = !getBackend().isDemo;
 
   useEffect(() => {
@@ -112,11 +114,13 @@ export default function BatchWorkspace() {
         format,
         quality,
         bitDepth,
-      }).then((value) => {
-        if (active) setEstimate(value);
-      }).catch(() => {
-        if (active) setEstimate(null);
-      });
+      })
+        .then((value) => {
+          if (active) setEstimate(value);
+        })
+        .catch(() => {
+          if (active) setEstimate(null);
+        });
     }, 250);
     return () => {
       active = false;
@@ -142,7 +146,10 @@ export default function BatchWorkspace() {
             {recipeCover ? (
               <img className="batch-cover" src={recipeCover} alt={recipeName} />
             ) : (
-              <span className="batch-cover" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span
+                className="batch-cover"
+                style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
+              >
                 <MaterialIcon name="tune" size={22} />
               </span>
             )}
@@ -160,11 +167,7 @@ export default function BatchWorkspace() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={props.onOpenPhoto}
-          >
+          <button type="button" className="btn btn-secondary" onClick={props.onOpenPhoto}>
             <MaterialIcon name="tune" size={16} />
             回到工作台
           </button>
@@ -275,9 +278,7 @@ export default function BatchWorkspace() {
             <div className="queue-empty">
               <MaterialIcon name="dynamic_feed" size={26} />
               <span className="body-md">队列还是空的</span>
-              <span className="body-sm">
-                导入一个文件夹，或把当前照片加入队列后开始批量导出。
-              </span>
+              <span className="body-sm">导入一个文件夹，或把当前照片加入队列后开始批量导出。</span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -306,9 +307,7 @@ export default function BatchWorkspace() {
         )}
 
         {result && (
-          <div
-            className={`batch-result ${result.failed > 0 ? "is-error" : "is-success"}`}
-          >
+          <div className={`batch-result ${result.failed > 0 ? "is-error" : "is-success"}`}>
             <span className="body-sm">
               {result.canceled ? "任务已取消" : "批量导出完成"} · 成功 {result.exported} 张
               {result.failed > 0 ? ` · 失败 ${result.failed} 张` : ""}
@@ -381,10 +380,18 @@ export default function BatchWorkspace() {
           <div className="settings-group">
             <span className="settings-label">TIFF 位深</span>
             <div className="segmented">
-              <button type="button" className={bitDepth === 8 ? "is-active" : ""} onClick={() => props.onBitDepthChange(8)}>
+              <button
+                type="button"
+                className={bitDepth === 8 ? "is-active" : ""}
+                onClick={() => props.onBitDepthChange(8)}
+              >
                 8-bit
               </button>
-              <button type="button" className={bitDepth === 16 ? "is-active" : ""} onClick={() => props.onBitDepthChange(16)}>
+              <button
+                type="button"
+                className={bitDepth === 16 ? "is-active" : ""}
+                onClick={() => props.onBitDepthChange(16)}
+              >
                 16-bit 容器
               </button>
             </div>
@@ -394,10 +401,18 @@ export default function BatchWorkspace() {
         <div className="settings-group">
           <span className="settings-label">色彩空间</span>
           <div className="segmented">
-            <button type="button" className={colorSpace === "srgb" ? "is-active" : ""} onClick={() => props.onColorSpaceChange("srgb")}>
+            <button
+              type="button"
+              className={colorSpace === "srgb" ? "is-active" : ""}
+              onClick={() => props.onColorSpaceChange("srgb")}
+            >
               sRGB
             </button>
-            <button type="button" className={colorSpace === "display-p3" ? "is-active" : ""} onClick={() => props.onColorSpaceChange("display-p3")}>
+            <button
+              type="button"
+              className={colorSpace === "display-p3" ? "is-active" : ""}
+              onClick={() => props.onColorSpaceChange("display-p3")}
+            >
               Display P3
             </button>
           </div>
@@ -479,7 +494,11 @@ export default function BatchWorkspace() {
             <span className="mono-sm">{hasReferenceStats ? "就绪" : "无（参数模式）"}</span>
           </div>
           {busy ? (
-            <button type="button" className="btn btn-secondary btn-block btn-lg" onClick={props.onCancel}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-block btn-lg"
+              onClick={props.onCancel}
+            >
               <MaterialIcon name="stop_circle" size={16} />
               取消任务
             </button>

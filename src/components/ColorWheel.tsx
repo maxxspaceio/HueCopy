@@ -23,13 +23,7 @@ function signed(value: number): string {
   return value > 0 ? `+${fixed}` : fixed;
 }
 
-export default function ColorWheel({
-  label,
-  tone,
-  value,
-  onChange,
-  onBegin,
-}: ColorWheelProps) {
+export default function ColorWheel({ label, tone, value, onChange, onBegin }: ColorWheelProps) {
   const wheelRef = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
   const [x, y, luma] = value;
@@ -43,10 +37,7 @@ export default function ColorWheel({
       const ny = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
       const length = Math.hypot(nx, ny);
       const scale = length > 1 ? 1 / length : 1;
-      onChange(
-        [Number((nx * scale).toFixed(3)), Number((ny * scale).toFixed(3)), luma],
-        commit,
-      );
+      onChange([Number((nx * scale).toFixed(3)), Number((ny * scale).toFixed(3)), luma], commit);
     },
     [luma, onChange],
   );
@@ -107,12 +98,8 @@ export default function ColorWheel({
         aria-label={`${label} 亮度`}
         style={{ ["--fill" as string]: `${((luma + 1) / 2) * 100}%` }}
         onPointerDown={onBegin}
-        onChange={(event) =>
-          onChange([x, y, Number(event.target.value)], false)
-        }
-        onPointerUp={(event) =>
-          onChange([x, y, Number(event.currentTarget.value)], true)
-        }
+        onChange={(event) => onChange([x, y, Number(event.target.value)], false)}
+        onPointerUp={(event) => onChange([x, y, Number(event.currentTarget.value)], true)}
       />
       <span className="wheel-readout">
         X {signed(x)} · Y {signed(y)}

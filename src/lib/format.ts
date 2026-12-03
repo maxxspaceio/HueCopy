@@ -47,5 +47,5 @@ export function suggestCubePath(path: string): string {
 }
 export function ensureExtension(path: string, extension: string): string {
   const normalized = extension.startsWith(".") ? extension : `.${extension}`;
-  return /\.[^\/.]+$/.test(path) ? path : `${path}${normalized}`;
+  return /\.[^/.]+$/.test(path) ? path : `${path}${normalized}`;
 }

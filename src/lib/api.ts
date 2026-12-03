@@ -39,9 +39,7 @@ export interface ColorSuggestion {
   reason: string;
 }
 
-export const LINEAR_CURVE: [number, number, number, number, number] = [
-  0, 0.25, 0.5, 0.75, 1,
-];
+export const LINEAR_CURVE: [number, number, number, number, number] = [0, 0.25, 0.5, 0.75, 1];
 
 export function emptyAdjustments(): Adjustments {
   return {
@@ -59,13 +57,10 @@ export function emptyAdjustments(): Adjustments {
     skinProtection: 0,
     tone: 0,
     wheels: Array.from({ length: 3 }, () => [0, 0, 0] as [number, number, number]),
-    curves: Array.from({ length: 4 }, () => [...LINEAR_CURVE] as [
-      number,
-      number,
-      number,
-      number,
-      number,
-    ]),
+    curves: Array.from(
+      { length: 4 },
+      () => [...LINEAR_CURVE] as [number, number, number, number, number],
+    ),
   };
 }
 
@@ -218,17 +213,35 @@ export async function pickImagePath(): Promise<string | null> {
     directory: false,
     title: "选择图片",
     filters: [
-      { name: "图片", extensions: ["jpg", "jpeg", "png", "webp", "tif", "tiff", "heic", "heif", "raw", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"] },
+      {
+        name: "图片",
+        extensions: [
+          "jpg",
+          "jpeg",
+          "png",
+          "webp",
+          "tif",
+          "tiff",
+          "heic",
+          "heif",
+          "raw",
+          "dng",
+          "cr2",
+          "cr3",
+          "nef",
+          "arw",
+          "raf",
+          "orf",
+          "rw2",
+        ],
+      },
     ],
   });
   if (Array.isArray(selected)) return selected[0] ?? null;
   return selected;
 }
 
-export async function pickFolder(
-  title: string,
-  defaultPath?: string,
-): Promise<string | null> {
+export async function pickFolder(title: string, defaultPath?: string): Promise<string | null> {
   const selected = await open({
     multiple: false,
     directory: true,
@@ -355,10 +368,7 @@ export async function setLookAlbum(id: string, album: string): Promise<LookItem>
   return invoke<LookItem>("set_look_album", { id, album });
 }
 
-export async function setLookCover(
-  id: string,
-  cover: string | null,
-): Promise<LookItem> {
+export async function setLookCover(id: string, cover: string | null): Promise<LookItem> {
   return invoke<LookItem>("set_look_cover", { id, cover });
 }
 
@@ -446,9 +456,7 @@ export function onGalleryProgress(
   return listen<GalleryProgress>("gallery-progress", (event) => handler(event.payload));
 }
 
-export function onBatchProgress(
-  handler: (progress: BatchProgress) => void,
-): Promise<UnlistenFn> {
+export function onBatchProgress(handler: (progress: BatchProgress) => void): Promise<UnlistenFn> {
   return listen<BatchProgress>("batch-progress", (event) => handler(event.payload));
 }
 

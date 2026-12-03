@@ -25,7 +25,7 @@ export default function SuggestionPanel({
     <div className="panel suggestion-panel">
       <div className="rail-heading" style={{ marginBottom: 8 }}>
         <span className="rail-title">
-          <MaterialIcon name="auto_fix_high" size={16} /> AI 调色建议
+          <MaterialIcon name="auto_fix" size={16} /> AI 调色建议
         </span>
         <span className="mono-sm muted">本地 · 不上传</span>
       </div>
@@ -36,7 +36,7 @@ export default function SuggestionPanel({
         onClick={onGenerate}
         disabled={disabled || busy}
       >
-        <MaterialIcon name={busy ? "progress_activity" : "auto_fix_high"} size={16} />
+        <MaterialIcon name={busy ? "progress_activity" : "auto_fix"} size={16} />
         {busy ? "正在分析…" : suggestions === null ? "生成建议" : "重新分析"}
       </button>
 

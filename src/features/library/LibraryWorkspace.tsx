@@ -12,10 +12,7 @@ import {
   useWorkspaceDrawer,
 } from "../../components/WorkspaceDrawer";
 
-export type LibrarySelection =
-  | { kind: "preset"; id: string }
-  | { kind: "look"; id: string }
-  | null;
+export type LibrarySelection = { kind: "preset"; id: string } | { kind: "look"; id: string } | null;
 
 interface LibraryWorkspaceProps {
   presets: RecipePreset[];
@@ -35,12 +32,7 @@ interface LibraryWorkspaceProps {
   onSendToBatch: (selection: Exclude<LibrarySelection, null>) => void;
   onDownloadCube: (selection: Exclude<LibrarySelection, null>) => void;
   onExportOclook: (look: LookItem) => void;
-  onUpdateLook: (
-    look: LookItem,
-    name: string,
-    album: string,
-    clearCover: boolean,
-  ) => Promise<void>;
+  onUpdateLook: (look: LookItem, name: string, album: string, clearCover: boolean) => Promise<void>;
   onUsePhotoCover: (look: LookItem) => Promise<void>;
   onDeleteLook: (look: LookItem) => Promise<void>;
   onOpenPhoto: () => void;
@@ -48,9 +40,7 @@ interface LibraryWorkspaceProps {
 
 function CurvePreview({ curves }: { curves: number[][] }) {
   const points = curves[0] ?? [0, 0.25, 0.5, 0.75, 1];
-  const path = points
-    .map((value, index) => `${(index / 4) * 100},${100 - value * 100}`)
-    .join(" L");
+  const path = points.map((value, index) => `${(index / 4) * 100},${100 - value * 100}`).join(" L");
   return (
     <svg
       className="curve-preview"
@@ -72,28 +62,28 @@ function formatDate(timestamp: number): string {
 export default function LibraryWorkspace() {
   const props: LibraryWorkspaceProps = useAppState().library;
   const {
-  presets,
-  looks,
-  selection,
-  photo,
-  gallery,
-  demo,
-  busy,
-  activePresetId,
-  activeLookId,
-  onSelect,
-  onApplyPreset,
-  onApplyLook,
-  onImportCube,
-  onImportOclook,
-  onSendToBatch,
-  onDownloadCube,
-  onExportOclook,
-  onUpdateLook,
-  onUsePhotoCover,
-  onDeleteLook,
-  onOpenPhoto,
-} = props;
+    presets,
+    looks,
+    selection,
+    photo,
+    gallery,
+    demo,
+    busy,
+    activePresetId,
+    activeLookId,
+    onSelect,
+    onApplyPreset,
+    onApplyLook,
+    onImportCube,
+    onImportOclook,
+    onSendToBatch,
+    onDownloadCube,
+    onExportOclook,
+    onUpdateLook,
+    onUsePhotoCover,
+    onDeleteLook,
+    onOpenPhoto,
+  } = props;
   const drawer = useWorkspaceDrawer();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("全部配方");
@@ -107,12 +97,10 @@ export default function LibraryWorkspace() {
 
   const selectedPreset =
     selection?.kind === "preset"
-      ? presets.find((item) => item.id === selection.id) ?? null
+      ? (presets.find((item) => item.id === selection.id) ?? null)
       : null;
   const selectedLook =
-    selection?.kind === "look"
-      ? looks.find((item) => item.id === selection.id) ?? null
-      : null;
+    selection?.kind === "look" ? (looks.find((item) => item.id === selection.id) ?? null) : null;
   const selected = selectedPreset
     ? { kind: "preset" as const, preset: selectedPreset }
     : selectedLook
@@ -165,8 +153,8 @@ export default function LibraryWorkspace() {
             <div>
               <h1>预设与仿色配方库</h1>
               <p>
-                {presets.length} 个内置色彩配方，{looks.length} 个已保存 Look；可发送到工作台或批量队列。
-                每一个配方都可在工作台继续微调后导出。
+                {presets.length} 个内置色彩配方，{looks.length} 个已保存
+                Look；可发送到工作台或批量队列。 每一个配方都可在工作台继续微调后导出。
               </p>
             </div>
             <div className="library-tools">
@@ -474,9 +462,7 @@ export default function LibraryWorkspace() {
                   type="button"
                   className="btn btn-secondary btn-sm"
                   disabled={busy || !editName.trim()}
-                  onClick={() =>
-                    void onUpdateLook(selected.look, editName, editAlbum, false)
-                  }
+                  onClick={() => void onUpdateLook(selected.look, editName, editAlbum, false)}
                 >
                   保存修改
                 </button>
@@ -494,7 +480,7 @@ export default function LibraryWorkspace() {
                     : onApplyLook(selected.look)
                 }
               >
-                <MaterialIcon name="auto_fix_high" size={16} />
+                <MaterialIcon name="auto_fix" size={16} />
                 应用到当前照片
               </button>
               <button

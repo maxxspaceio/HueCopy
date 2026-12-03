@@ -36,8 +36,5 @@ export const NUMERIC_KEYS: readonly NumericKey[] = [
 ];
 
 export function isNumericKey(value: unknown): value is NumericKey {
-  return (
-    typeof value === "string" &&
-    (NUMERIC_KEYS as readonly string[]).includes(value)
-  );
+  return typeof value === "string" && (NUMERIC_KEYS as readonly string[]).includes(value);
 }

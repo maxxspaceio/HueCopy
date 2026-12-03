@@ -155,8 +155,33 @@ npm run tauri build
 ### 测试与检查
 
 ```bash
+npm run lint             # ESLint（TypeScript flat config）
+npm run format           # Prettier 全仓格式化
+npm run format:check     # 只检查格式、不写入
+npm run test             # Vitest 单测：共享契约、grain 黄金样本、格式化工具等
+npm run check:parity     # GLSL / Rust / TS 管线与架构防回归校验
 npm run build            # TypeScript 类型检查 + 前端生产构建
+npm run test:e2e         # Playwright 冒烟（需先 build）
 cargo test --workspace   # oc-core 与 src-tauri 单元测试
+```
+
+`npm run test:e2e` 会自行启动 Vite preview，验证图标字体、缩放、响应式抽屉与
+`forced-colors`。浏览器优先读取 `CHROME_PATH`，其次使用系统 Edge / Chrome；也可先执行
+`npx playwright install chromium` 使用 Playwright 自带浏览器。
+
+GitHub Actions（`.github/workflows/ci.yml`）在每次 push / PR 依次运行 lint、单测、
+parity、构建与 E2E 冒烟，并对 `oc-core` 执行 `cargo test`。
+
+### 图标字体子集化
+
+界面只引用 `material-symbols-outlined.woff2`（约 6 KiB，原 TTF 约 953 KiB），由
+`scripts/subset-icons.py` 生成：脚本扫描前端源码里的图标名，解析 GSUB 连字表，
+只保留实际用到的字形，并校验不存在无法解析的图标名（否则浏览器会退化成显示文字）。
+清单与体积记录在 `src/assets/fonts/icon-subset.json`。新增图标后重新生成：
+
+```bash
+python -m pip install fonttools brotli
+npm run subset:icons
 ```
 
 ### Windows：下载与配置 MinGW-w64

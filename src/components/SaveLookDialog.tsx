@@ -92,7 +92,11 @@ export default function SaveLookDialog({
             <span className="form-hint">
               将参考图统计、LUT 强度与当前全部调色参数保存到预设配方库。
             </span>
-            {error && <span className="form-hint" style={{ color: "var(--error)" }}>{error}</span>}
+            {error && (
+              <span className="form-hint" style={{ color: "var(--error)" }}>
+                {error}
+              </span>
+            )}
           </div>
         </div>
         <div className="modal-foot">

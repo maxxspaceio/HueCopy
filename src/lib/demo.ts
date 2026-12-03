@@ -170,7 +170,14 @@ function drawTargetScene(ctx: CanvasRenderingContext2D): void {
   ctx.closePath();
   ctx.fill();
 
-  const vignette = ctx.createRadialGradient(w * 0.5, h * 0.45, h * 0.15, w * 0.5, h * 0.5, w * 0.72);
+  const vignette = ctx.createRadialGradient(
+    w * 0.5,
+    h * 0.45,
+    h * 0.15,
+    w * 0.5,
+    h * 0.5,
+    w * 0.72,
+  );
   vignette.addColorStop(0, "rgba(0,0,0,0)");
   vignette.addColorStop(1, "rgba(0,0,0,0.4)");
   ctx.fillStyle = vignette;
@@ -271,7 +278,14 @@ function drawReferenceScene(ctx: CanvasRenderingContext2D): void {
     "#2b1520",
   );
 
-  const vignette = ctx.createRadialGradient(w * 0.5, h * 0.45, h * 0.12, w * 0.5, h * 0.5, w * 0.72);
+  const vignette = ctx.createRadialGradient(
+    w * 0.5,
+    h * 0.45,
+    h * 0.12,
+    w * 0.5,
+    h * 0.5,
+    w * 0.72,
+  );
   vignette.addColorStop(0, "rgba(0,0,0,0)");
   vignette.addColorStop(1, "rgba(30,0,10,0.32)");
   ctx.fillStyle = vignette;
@@ -289,7 +303,11 @@ export async function makeDemoReference(): Promise<ImportedImage> {
   const started = performance.now();
   const ctx = makeCanvas(1200, 850);
   drawReferenceScene(ctx);
-  return toDemoImage(ctx, "demo://warm-sunset-reference.jpg", Math.round(performance.now() - started));
+  return toDemoImage(
+    ctx,
+    "demo://warm-sunset-reference.jpg",
+    Math.round(performance.now() - started),
+  );
 }
 
 function gradeDemoChannel(r: number, g: number, b: number): [number, number, number] {

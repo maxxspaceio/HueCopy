@@ -33,10 +33,12 @@ function sampleCurve(values: number[], position: number) {
   const t = scaled - segment;
   const t2 = t * t;
   const t3 = t2 * t;
-  return (2 * t3 - 3 * t2 + 1) * values[segment]
-    + (t3 - 2 * t2 + t) * tangents[segment]
-    + (-2 * t3 + 3 * t2) * values[segment + 1]
-    + (t3 - t2) * tangents[segment + 1];
+  return (
+    (2 * t3 - 3 * t2 + 1) * values[segment] +
+    (t3 - 2 * t2 + t) * tangents[segment] +
+    (-2 * t3 + 3 * t2) * values[segment + 1] +
+    (t3 - t2) * tangents[segment + 1]
+  );
 }
 
 export default function CurveEditor({ curves, onChange, onBegin }: CurveEditorProps) {

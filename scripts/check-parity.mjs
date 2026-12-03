@@ -53,6 +53,14 @@ const viewer = read("src/components/Viewer.tsx");
 const workspaceDrawer = read("src/components/WorkspaceDrawer.tsx");
 const library = read("src/features/library/LibraryWorkspace.tsx");
 const batch = read("src/features/batch/BatchWorkspace.tsx");
+const eslintConfig = read("eslint.config.js");
+const prettierConfig = read(".prettierrc.json");
+const ciWorkflow = read(".github/workflows/ci.yml");
+const vitestConfig = read("vitest.config.ts");
+const unitTests = read("tests/core.test.ts");
+const smokeScript = read("scripts/smoke.mjs");
+const subsetScript = read("scripts/subset-icons.py");
+const iconManifest = JSON.parse(read("src/assets/fonts/icon-subset.json"));
 
 const stripComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -61,15 +69,20 @@ const controllerCode = stripComments(controller);
 console.log("Pipeline & architecture parity check");
 
 check("TS imports the shared JSON", ts.includes("../../pipeline-contract.json"));
-check(
-  "Rust embeds the shared JSON",
-  rust.includes("../../../pipeline-contract.json"),
-);
+check("Rust embeds the shared JSON", rust.includes("../../../pipeline-contract.json"));
 check(
   "TS exposes every contract constant",
-  ["PIPELINE_ORDER", "GRAIN_GRID", "GRAIN_AMPLITUDE", "CLARITY_BLUR_MAX_EDGE", "CLARITY_BLUR_RADIUS_CELLS", "CLARITY_BLUR_RATIO", "DEFAULT_LUT_SIZE", "PREVIEW_MAX_EDGE", "PREVIEW_QUALITY"].every(
-    (name) => ts.includes(`export const ${name}`),
-  ),
+  [
+    "PIPELINE_ORDER",
+    "GRAIN_GRID",
+    "GRAIN_AMPLITUDE",
+    "CLARITY_BLUR_MAX_EDGE",
+    "CLARITY_BLUR_RADIUS_CELLS",
+    "CLARITY_BLUR_RATIO",
+    "DEFAULT_LUT_SIZE",
+    "PREVIEW_MAX_EDGE",
+    "PREVIEW_QUALITY",
+  ].every((name) => ts.includes(`export const ${name}`)),
 );
 
 const rustOrderBlock = rust.match(/pub const PIPELINE_ORDER: &\[&str\] = &\[([\s\S]*?)\];/);
@@ -84,14 +97,18 @@ check(
 
 check(
   "Rust numeric constants are read from JSON",
-  ["version", "grid", "amplitudeMilli", "blurMaxEdge", "blurRadiusCells", "defaultSize", "maxEdge", "quality"].every(
-    (key) => rust.includes(`b"${key}"`),
-  ),
+  [
+    "version",
+    "grid",
+    "amplitudeMilli",
+    "blurMaxEdge",
+    "blurRadiusCells",
+    "defaultSize",
+    "maxEdge",
+    "quality",
+  ].every((key) => rust.includes(`b"${key}"`)),
 );
-check(
-  "oc-core DEFAULT_LUT_SIZE uses the contract",
-  lib.includes("contract::DEFAULT_LUT_SIZE"),
-);
+check("oc-core DEFAULT_LUT_SIZE uses the contract", lib.includes("contract::DEFAULT_LUT_SIZE"));
 check(
   "Tauri preview constants use the contract",
   commands.includes("oc_core::contract::PREVIEW_MAX_EDGE") &&
@@ -99,8 +116,7 @@ check(
 );
 
 function jsGrainHash(gx, gy) {
-  let hash =
-    (Math.imul(gx, 374761393) + Math.imul(gy, 668265263) + 0x9e3779b9) >>> 0;
+  let hash = (Math.imul(gx, 374761393) + Math.imul(gy, 668265263) + 0x9e3779b9) >>> 0;
   hash = Math.imul(hash ^ (hash >>> 13), 1274126177) >>> 0;
   hash = (hash ^ (hash >>> 16)) >>> 0;
   return hash & 0xffff;
@@ -112,14 +128,10 @@ check(
 );
 check(
   "JS grain hash matches every golden sample",
-  contract.grain.hashSamples.every(
-    (sample) => jsGrainHash(sample.gx, sample.gy) === sample.hash,
-  ),
+  contract.grain.hashSamples.every((sample) => jsGrainHash(sample.gx, sample.gy) === sample.hash),
 );
 
-const rustSamplesBlock = rust.match(
-  /pub const GRAIN_HASH_SAMPLES[^=]*=\s*&\[([\s\S]*?)\];/,
-);
+const rustSamplesBlock = rust.match(/pub const GRAIN_HASH_SAMPLES[^=]*=\s*&\[([\s\S]*?)\];/);
 const rustSamples = rustSamplesBlock
   ? [...rustSamplesBlock[1].matchAll(/\((\d+),\s*(\d+),\s*(\d+)\)/g)].map((m) => ({
       gx: Number(m[1]),
@@ -144,8 +156,7 @@ check(
 );
 check(
   "GLSL grain uses the normalized UV grid",
-  renderer.includes("floor(uv * GRAIN_GRID)") &&
-    !renderer.includes("grain_noise(gl_FragCoord.xy)"),
+  renderer.includes("floor(uv * GRAIN_GRID)") && !renderer.includes("grain_noise(gl_FragCoord.xy)"),
 );
 check(
   "Split view shows the untouched original",
@@ -165,12 +176,8 @@ check(
 );
 
 const tsKeyBlock = keysTs.match(/export const NUMERIC_KEYS[^=]*=\s*\[([\s\S]*?)\];/);
-const tsKeys = tsKeyBlock
-  ? [...tsKeyBlock[1].matchAll(/"([A-Za-z]+)"/g)].map((m) => m[1])
-  : [];
-const rustKeyBlock = suggestRs.match(
-  /pub const VALID_SUGGESTION_KEYS[^=]*=\s*&\[([\s\S]*?)\];/,
-);
+const tsKeys = tsKeyBlock ? [...tsKeyBlock[1].matchAll(/"([A-Za-z]+)"/g)].map((m) => m[1]) : [];
+const rustKeyBlock = suggestRs.match(/pub const VALID_SUGGESTION_KEYS[^=]*=\s*&\[([\s\S]*?)\];/);
 const rustKeys = rustKeyBlock
   ? [...rustKeyBlock[1].matchAll(/"([A-Za-z]+)"/g)].map((m) => m[1])
   : [];
@@ -189,8 +196,7 @@ check(
 );
 check(
   "No unchecked string index into adjustments",
-  !app.includes("as unknown as Record<string, number>") &&
-    !app.includes("[key as NumericKey]"),
+  !app.includes("as unknown as Record<string, number>") && !app.includes("[key as NumericKey]"),
 );
 
 // --- Backend adapter: environment detection must have exactly one home. ---
@@ -252,7 +258,7 @@ check(
 check(
   "Keyboard shortcuts register once with a ref snapshot",
   controllerCode.includes("shortcutsRef.current = shortcuts") &&
-    /addEventListener\("keydown"[\s\S]{0,3000}?\n  \}, \[\]\);/.test(controllerCode),
+    /addEventListener\("keydown"[\s\S]{0,3000}?\n {2}\}, \[\]\);/.test(controllerCode),
 );
 check(
   "Workspaces read the pixel sample through its own context",
@@ -385,9 +391,7 @@ const shortcutSection = readme.split("## 快捷键")[1]?.split("\n## ")[0] ?? ""
 const readmeActions = [...shortcutSection.matchAll(/^\|[^|]+\|\s*([^|]+?)\s*\|$/gm)]
   .map((match) => match[1].trim())
   .filter((action) => action && action !== "操作" && !action.startsWith("---"));
-const shortcutActions = [...shortcutsTs.matchAll(/action: "([^"]+)"/g)].map(
-  (match) => match[1],
-);
+const shortcutActions = [...shortcutsTs.matchAll(/action: "([^"]+)"/g)].map((match) => match[1]);
 check(
   "Shortcut help data mirrors the README table",
   readmeActions.length === shortcutActions.length &&
@@ -433,17 +437,16 @@ check(
   workspaceDrawer.includes('event.key !== "Escape"') &&
     workspaceDrawer.includes("matchMedia(WIDE_QUERY)") &&
     workspaceDrawer.includes("event.stopPropagation()") &&
-    workspaceDrawer.includes('aria-expanded={open}') &&
-    workspaceDrawer.includes('aria-controls={railId}') &&
-    workspaceDrawer.includes("addEventListener(\"keydown\", onKeyDown, true)"),
+    workspaceDrawer.includes("aria-expanded={open}") &&
+    workspaceDrawer.includes("aria-controls={railId}") &&
+    workspaceDrawer.includes('addEventListener("keydown", onKeyDown, true)'),
 );
-const drawerMedia = styles.split("@media (max-width: 1120px)")[1]?.split(
-  "@media (max-width: 900px)",
-)[0] ?? "";
+const drawerMedia =
+  styles.split("@media (max-width: 1120px)")[1]?.split("@media (max-width: 900px)")[0] ?? "";
 check(
   "The 1120px breakpoint collapses all four grids and their side rails",
-  [".studio-grid", ".color-grid", ".library-grid-layout", ".batch-grid-layout"].every(
-    (name) => drawerMedia.includes(name),
+  [".studio-grid", ".color-grid", ".library-grid-layout", ".batch-grid-layout"].every((name) =>
+    drawerMedia.includes(name),
   ) &&
     [".rail-left", ".rail-right", ".color-rail", ".library-detail", ".batch-settings"].every(
       (name) => drawerMedia.includes(name),
@@ -465,6 +468,57 @@ check(
     styles.includes("outline: 2px solid Highlight") &&
     styles.includes("canvas") &&
     styles.includes("img"),
+);
+
+// --- Engineering tooling. ---
+check(
+  "Lint, format, unit, E2E and icon-subset scripts are wired into package.json",
+  ["lint", "format", "format:check", "test", "test:e2e", "subset:icons"].every(
+    (name) => typeof pkgJson.scripts[name] === "string",
+  ) &&
+    pkgJson.devDependencies.eslint &&
+    pkgJson.devDependencies.prettier &&
+    pkgJson.devDependencies.vitest,
+);
+check(
+  "ESLint and Prettier configs exist with TypeScript-aware rules",
+  eslintConfig.includes("typescript-eslint") &&
+    eslintConfig.includes("@typescript-eslint/no-unused-vars") &&
+    prettierConfig.includes('"endOfLine": "auto"'),
+);
+check(
+  "Vitest covers the shared contract with real unit tests",
+  vitestConfig.includes("tests/**/*.test.ts") &&
+    (unitTests.match(/\bit\(/g) ?? []).length >= 10 &&
+    unitTests.includes("hashSamples") &&
+    unitTests.includes("pipelineOrder"),
+);
+check(
+  "CI runs lint, unit tests, parity, build, E2E smoke and cargo test",
+  [
+    "npm run lint",
+    "npm run test",
+    "npm run check:parity",
+    "npm run build",
+    "npm run test:e2e",
+    "cargo test -p oc-core --lib",
+  ].every((command) => ciWorkflow.includes(command)),
+);
+check(
+  "E2E smoke drives the production build through its own preview server",
+  smokeScript.includes('from "vite"') &&
+    smokeScript.includes("preview(") &&
+    smokeScript.includes("playwright-core") &&
+    smokeScript.includes("document.fonts.check"),
+);
+check(
+  "Material Symbols is a regenerable WOFF2 subset with no unresolved icons",
+  styles.includes("material-symbols-outlined.woff2") &&
+    styles.includes("font-display: swap") &&
+    !styles.includes("material-symbols-outlined.ttf") &&
+    subsetScript.includes("layout_closure = False") &&
+    iconManifest.missingIcons.length === 0 &&
+    iconManifest.subsetBytes < iconManifest.sourceBytes * 0.1,
 );
 
 if (failures.length > 0) {

@@ -136,10 +136,7 @@ export function Vectorscope({ image }: ScopeProps) {
     const skin = (123 * Math.PI) / 180;
     context.beginPath();
     context.moveTo(center, center);
-    context.lineTo(
-      center + Math.cos(-skin) * radius,
-      center + Math.sin(-skin) * radius,
-    );
+    context.lineTo(center + Math.cos(-skin) * radius, center + Math.sin(-skin) * radius);
     context.strokeStyle = "rgba(249, 188, 69, 0.7)";
     context.lineWidth = 1.2;
     context.stroke();
@@ -159,12 +156,7 @@ export function Vectorscope({ image }: ScopeProps) {
           const y = (row / (grid - 1) - 0.5) * 2;
           if (x * x + y * y > 1) continue;
           context.fillStyle = `rgba(79, 219, 204, ${0.08 + (value / max) * 0.34})`;
-          context.fillRect(
-            center + x * radius - 1,
-            center + y * radius - 1,
-            2,
-            2,
-          );
+          context.fillRect(center + x * radius - 1, center + y * radius - 1, 2, 2);
         }
       }
     }

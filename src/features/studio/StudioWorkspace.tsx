@@ -127,9 +127,9 @@ export default function StudioWorkspace() {
   const [tab, setTab] = useState(0);
   const [zoomLabel, setZoomLabel] = useState("适应");
   const palette = usePalette(reference?.preview, 5);
-  const quickPresets = QUICK_IDS.map((id) =>
-    presetList.find((item) => item.id === id),
-  ).filter((item): item is RecipePreset => Boolean(item));
+  const quickPresets = QUICK_IDS.map((id) => presetList.find((item) => item.id === id)).filter(
+    (item): item is RecipePreset => Boolean(item),
+  );
 
   const activeName =
     activePreset?.name ??
@@ -166,9 +166,7 @@ export default function StudioWorkspace() {
               <span className="dna-name" title={reference.path}>
                 {fileName(reference.path)}
               </span>
-              <span className="dna-match">
-                {matchMs !== null ? formatMs(matchMs) : "待匹配"}
-              </span>
+              <span className="dna-match">{matchMs !== null ? formatMs(matchMs) : "待匹配"}</span>
             </div>
             <p className="dna-desc">
               {reference.width} × {reference.height} · 提取 Oklab 色彩分布
@@ -343,7 +341,9 @@ export default function StudioWorkspace() {
               <MaterialIcon name="palette" size={15} />
               色轮/曲线
             </button>
-            <span className="zoom-pill" aria-live="polite">{zoomLabel}</span>
+            <span className="zoom-pill" aria-live="polite">
+              {zoomLabel}
+            </span>
           </div>
         </div>
 
@@ -364,9 +364,7 @@ export default function StudioWorkspace() {
             demo={demo}
             onFitScale={props.onFitScale}
             onZoomChange={({ scale, mode }) =>
-              setZoomLabel(
-                mode === "fit" ? `适应 ${Math.round(scale * 100)}%` : `${mode}%`,
-              )
+              setZoomLabel(mode === "fit" ? `适应 ${Math.round(scale * 100)}%` : `${mode}%`)
             }
           />
         </div>
@@ -440,9 +438,7 @@ export default function StudioWorkspace() {
               <div className="panel">
                 <div className="rail-heading" style={{ marginBottom: 8 }}>
                   <span className="label-sm muted">仿色强度</span>
-                  <span className="mono-md tone-coral-text">
-                    {Math.round(strength * 100)}%
-                  </span>
+                  <span className="mono-md tone-coral-text">{Math.round(strength * 100)}%</span>
                 </div>
                 <Slider
                   label="强度"
@@ -460,7 +456,7 @@ export default function StudioWorkspace() {
                     onClick={props.onMatch}
                     disabled={!photo || !reference || busy}
                   >
-                    <MaterialIcon name="auto_fix_high" size={16} />
+                    <MaterialIcon name="auto_fix" size={16} />
                     {lut ? "重新匹配参考图" : "匹配参考图色彩"}
                   </button>
                 </div>
@@ -478,13 +474,13 @@ export default function StudioWorkspace() {
                   </div>
                   <div className="detail-row">
                     <span>匹配耗时</span>
-                    <span className="mono-sm">
-                      {matchMs !== null ? formatMs(matchMs) : "—"}
-                    </span>
+                    <span className="mono-sm">{matchMs !== null ? formatMs(matchMs) : "—"}</span>
                   </div>
                   <div className="detail-row">
                     <span>参考统计</span>
-                    <span className="mono-sm">{activeLook ? "Look 已加载" : reference ? "就绪" : "未选择"}</span>
+                    <span className="mono-sm">
+                      {activeLook ? "Look 已加载" : reference ? "就绪" : "未选择"}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -534,7 +530,9 @@ export default function StudioWorkspace() {
                         photo.exif?.aperture ? `f/${photo.exif.aperture}` : null,
                         photo.exif?.shutterSpeed ? `${photo.exif.shutterSpeed}s` : null,
                         photo.exif?.focalLength ? `${photo.exif.focalLength}mm` : null,
-                      ].filter(Boolean).join(" · ") || "无 EXIF 数据"}
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "无 EXIF 数据"}
                     </span>
                   </div>
                 </div>
@@ -628,7 +626,9 @@ export default function StudioWorkspace() {
                       16-bit
                     </button>
                   </div>
-                  <span className="body-sm muted">16-bit TIFF 使用 8-bit 调色结果写入 16-bit 容器。</span>
+                  <span className="body-sm muted">
+                    16-bit TIFF 使用 8-bit 调色结果写入 16-bit 容器。
+                  </span>
                 </div>
               )}
 
@@ -652,7 +652,9 @@ export default function StudioWorkspace() {
                     : "匹配参考图或导入 .cube 后，可导出 LUT 配方。"}
                 </p>
                 <div className="lut-meta">
-                  <span className="mono-sm muted">{lut ? `${lutSize}³ · 33 点采样` : "尚未生成"}</span>
+                  <span className="mono-sm muted">
+                    {lut ? `${lutSize}³ · 33 点采样` : "尚未生成"}
+                  </span>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -685,7 +687,11 @@ export default function StudioWorkspace() {
             保存 .cube 配方
           </button>
           <span className="mono-sm muted" style={{ textAlign: "center" }}>
-            {activeLook ? `当前 Look · ${activeLook.name}` : lut ? "当前 LUT · 未保存" : "sRGB · 本地处理"}
+            {activeLook
+              ? `当前 Look · ${activeLook.name}`
+              : lut
+                ? "当前 LUT · 未保存"
+                : "sRGB · 本地处理"}
           </span>
         </div>
       </aside>

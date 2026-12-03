@@ -96,9 +96,7 @@ export default function AppHeader({
   useEffect(() => {
     if (menuOpen) {
       const frame = window.requestAnimationFrame(() => {
-        menuPanelRef.current
-          ?.querySelector<HTMLButtonElement>(MENU_ITEM_SELECTOR)
-          ?.focus();
+        menuPanelRef.current?.querySelector<HTMLButtonElement>(MENU_ITEM_SELECTOR)?.focus();
       });
       return () => window.cancelAnimationFrame(frame);
     }
@@ -109,9 +107,7 @@ export default function AppHeader({
   }, [menuOpen]);
 
   const menuItems = () =>
-    Array.from(
-      menuPanelRef.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEM_SELECTOR) ?? [],
-    );
+    Array.from(menuPanelRef.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEM_SELECTOR) ?? []);
 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const items = menuItems();

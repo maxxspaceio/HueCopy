@@ -9,6 +9,12 @@
     "preview": "vite preview",
     "check:parity": "node scripts/check-parity.mjs",
     "sync:version": "node scripts/sync-version.mjs",
+    "subset:icons": "python scripts/subset-icons.py",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:e2e": "node scripts/smoke.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -18,12 +24,18 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@tauri-apps/cli": "^2.12.6",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
     "playwright-core": "^1.65.1",
+    "prettier": "^3.10.1",
     "typescript": "~5.9.3",
-    "vite": "^7.3.8"
+    "typescript-eslint": "^8.74.0",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
   }
 }

@@ -1,10 +1,6 @@
 import { DEFAULT_ADJUSTMENTS } from "../lib/api";
 import type { Adjustments } from "../lib/api";
-import {
-  CLARITY_BLUR_RATIO,
-  GRAIN_AMPLITUDE,
-  GRAIN_GRID,
-} from "./contract";
+import { CLARITY_BLUR_RATIO, GRAIN_AMPLITUDE, GRAIN_GRID } from "./contract";
 
 const VERTEX_SOURCE = `#version 300 es
 in vec2 a_position;
@@ -291,11 +287,7 @@ void main() {
   out_color = vec4(result, 1.0);
 }`;
 
-function compileShader(
-  gl: WebGL2RenderingContext,
-  type: number,
-  source: string,
-): WebGLShader {
+function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type);
   if (!shader) throw new Error("无法创建 WebGL 着色器");
   gl.shaderSource(shader, source);
@@ -437,11 +429,7 @@ export class PreviewRenderer {
     this.vao = vao;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 3, -1, -1, 3]),
-      gl.STATIC_DRAW,
-    );
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const position = gl.getAttribLocation(this.program, "a_position");
     if (position < 0) throw new Error("WebGL 顶点属性不存在");
     gl.enableVertexAttribArray(position);
@@ -508,14 +496,7 @@ export class PreviewRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.imageTexture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA8,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      image,
-    );
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
 
     this.imageLoaded = true;
@@ -541,18 +522,7 @@ export class PreviewRenderer {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_3D, this.lutTexture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-    gl.texImage3D(
-      gl.TEXTURE_3D,
-      0,
-      gl.RGBA8,
-      size,
-      size,
-      size,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      rgba,
-    );
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, size, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
     this.requestRender();
   }
 
@@ -642,10 +612,7 @@ export class PreviewRenderer {
     }
     gl.uniform1f(this.uCurvesOn, curvesOn);
     gl.uniform1f(this.uGrain, Math.min(1, Math.max(0, adjust.grain ?? 0)));
-    gl.uniform1f(
-      this.uSkin,
-      Math.min(1, Math.max(0, adjust.skinProtection ?? 0)),
-    );
+    gl.uniform1f(this.uSkin, Math.min(1, Math.max(0, adjust.skinProtection ?? 0)));
 
     // Same relative blur radius as the Rust LumaBlur box blur.
     const maxDim = Math.max(this.canvas.width, this.canvas.height);

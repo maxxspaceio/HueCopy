@@ -106,24 +106,44 @@ export function useAppController() {
   // through the reducer; function updates avoid stale closures.
   const setAdjustments = useCallback(
     (value: Adjustments | ((current: Adjustments) => Adjustments)) =>
-      dispatch({ type: "update", patch: (current) => ({
-        adjustments: typeof value === "function" ? value(current.adjustments) : value,
-      }) }), []);
+      dispatch({
+        type: "update",
+        patch: (current) => ({
+          adjustments: typeof value === "function" ? value(current.adjustments) : value,
+        }),
+      }),
+    [],
+  );
   const setStrength = useCallback(
     (value: number | ((current: number) => number)) =>
-      dispatch({ type: "update", patch: (current) => ({
-        strength: typeof value === "function" ? value(current.strength) : value,
-      }) }), []);
-  const setLut = useCallback((value: Uint8Array | null) =>
-    dispatch({ type: "update", patch: { lut: value } }), []);
-  const setLutSize = useCallback((value: number) =>
-    dispatch({ type: "update", patch: { lutSize: value } }), []);
-  const setRefStats = useCallback((value: string | null) =>
-    dispatch({ type: "update", patch: { refStats: value } }), []);
-  const setActiveLookId = useCallback((value: string | null) =>
-    dispatch({ type: "update", patch: { activeLookId: value } }), []);
-  const setActivePresetId = useCallback((value: string | null) =>
-    dispatch({ type: "update", patch: { activePresetId: value } }), []);
+      dispatch({
+        type: "update",
+        patch: (current) => ({
+          strength: typeof value === "function" ? value(current.strength) : value,
+        }),
+      }),
+    [],
+  );
+  const setLut = useCallback(
+    (value: Uint8Array | null) => dispatch({ type: "update", patch: { lut: value } }),
+    [],
+  );
+  const setLutSize = useCallback(
+    (value: number) => dispatch({ type: "update", patch: { lutSize: value } }),
+    [],
+  );
+  const setRefStats = useCallback(
+    (value: string | null) => dispatch({ type: "update", patch: { refStats: value } }),
+    [],
+  );
+  const setActiveLookId = useCallback(
+    (value: string | null) => dispatch({ type: "update", patch: { activeLookId: value } }),
+    [],
+  );
+  const setActivePresetId = useCallback(
+    (value: string | null) => dispatch({ type: "update", patch: { activePresetId: value } }),
+    [],
+  );
 
   const batchCancelRef = useRef(false);
 
@@ -139,8 +159,7 @@ export function useAppController() {
   }, []);
 
   const activeLook = looks.find((look) => look.id === activeLookId) ?? null;
-  const activePreset =
-    BUILT_IN_PRESETS.find((preset) => preset.id === activePresetId) ?? null;
+  const activePreset = BUILT_IN_PRESETS.find((preset) => preset.id === activePresetId) ?? null;
 
   const refreshLooks = useCallback(async () => {
     try {
@@ -842,27 +861,20 @@ export function useAppController() {
     setActivePresetId(null);
   }, []);
 
-  const handleWheelChange = useCallback(
-    (index: number, value: [number, number, number]) => {
-      setAdjustments((current) => {
-        const wheels = current.wheels.map(
-          (row) => [...row] as [number, number, number],
-        );
-        wheels[index] = value;
-        return { ...current, wheels };
-      });
-      setActiveLookId(null);
-      setActivePresetId(null);
-    },
-    [],
-  );
+  const handleWheelChange = useCallback((index: number, value: [number, number, number]) => {
+    setAdjustments((current) => {
+      const wheels = current.wheels.map((row) => [...row] as [number, number, number]);
+      wheels[index] = value;
+      return { ...current, wheels };
+    });
+    setActiveLookId(null);
+    setActivePresetId(null);
+  }, []);
 
   const handleCurvesChange = useCallback((curves: number[][]) => {
     setAdjustments((current) => ({
       ...current,
-      curves: curves.map(
-        (row) => [...row] as [number, number, number, number, number],
-      ),
+      curves: curves.map((row) => [...row] as [number, number, number, number, number]),
     }));
     setActiveLookId(null);
     setActivePresetId(null);
@@ -965,9 +977,7 @@ export function useAppController() {
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
       ) {
         return;
       }
@@ -1040,12 +1050,7 @@ export function useAppController() {
           void s.handleSelectGalleryPhoto(next);
         }
       }
-      if (
-        event.key.toLowerCase() === "g" &&
-        !modifier &&
-        !event.altKey &&
-        s.gallery.length > 0
-      ) {
+      if (event.key.toLowerCase() === "g" && !modifier && !event.altKey && s.gallery.length > 0) {
         s.setGalleryOpen(true);
       }
       if (event.key.toLowerCase() === "m" && !modifier && !event.altKey) {
@@ -1118,11 +1123,7 @@ export function useAppController() {
           ? "当前调色配方"
           : "原始成片");
   const recipeCover =
-    activeLook?.cover ??
-    reference?.preview ??
-    activePreset?.cover ??
-    photo?.preview ??
-    null;
+    activeLook?.cover ?? reference?.preview ?? activePreset?.cover ?? photo?.preview ?? null;
   const canSaveLook = !demo && Boolean(refStats && reference);
   const canExport = Boolean(photo);
   const busyBool = busy !== null;
@@ -1352,7 +1353,10 @@ export function useAppController() {
       onHslChange: handleHslChange,
       onWheelChange: handleWheelChange,
       onCurvesChange: handleCurvesChange,
-      onApply: () => { setWorkspace("studio"); setToast("调色已应用。"); },
+      onApply: () => {
+        setWorkspace("studio");
+        setToast("调色已应用。");
+      },
     },
     library: {
       presets: BUILT_IN_PRESETS,
@@ -1368,7 +1372,8 @@ export function useAppController() {
       onApplyPreset: handleApplyPreset,
       onApplyLook: (look: LookItem) => void handleApplyLook(look),
       onImportCube: () => void handleImportCube(),
-      onSendToBatch: (selection: Exclude<LibrarySelection, null>) => void handleSendToBatch(selection),
+      onSendToBatch: (selection: Exclude<LibrarySelection, null>) =>
+        void handleSendToBatch(selection),
       onDownloadCube: handleDownloadCube,
       onImportOclook: () => void handleImportOclook(),
       onExportOclook: (look: LookItem) => void handleExportOclook(look),
@@ -1402,8 +1407,14 @@ export function useAppController() {
       onAddCurrent: handleAddCurrentToQueue,
       onAddAll: handleAddAllToQueue,
       onImportFolder: () => void handleImportFolder(),
-      onRemove: (path: string) => setBatchQueue((current) => current.filter((entry) => entry.path !== path)),
-      onClear: () => { setBatchQueue([]); setBatchStatuses({}); setBatchResult(null); setBatchProgress(null); },
+      onRemove: (path: string) =>
+        setBatchQueue((current) => current.filter((entry) => entry.path !== path)),
+      onClear: () => {
+        setBatchQueue([]);
+        setBatchStatuses({});
+        setBatchResult(null);
+        setBatchProgress(null);
+      },
       onFormatChange: setBatchFormat,
       onQualityChange: setBatchQuality,
       onColorSpaceChange: setBatchColorSpace,

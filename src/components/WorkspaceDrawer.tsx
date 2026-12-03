@@ -62,14 +62,7 @@ interface DrawerToggleProps {
 }
 
 /** The always-reachable entry point for a collapsed rail (hidden on wide screens). */
-export function DrawerToggle({
-  side,
-  label,
-  icon,
-  railId,
-  open,
-  onToggle,
-}: DrawerToggleProps) {
+export function DrawerToggle({ side, label, icon, railId, open, onToggle }: DrawerToggleProps) {
   return (
     <button
       type="button"

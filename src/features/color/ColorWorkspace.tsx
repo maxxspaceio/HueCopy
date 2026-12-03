@@ -50,29 +50,29 @@ export default function ColorWorkspace() {
   // Scopes subscribe to the pixel sample directly; see SampleContext.
   const sample = usePixelSample();
   const {
-  demo,
-  photo,
-  lut,
-  lutSize,
-  strength,
-  adjustments,
-  compare,
-  split,
-  busyLabel,
-  viewerRef,
-  onBack,
-  onReset,
-  onCompareChange,
-  onSplitChange,
-  onOpenPhoto,
-  onError,
-  onBegin,
-  onAdjust,
-  onHslChange,
-  onWheelChange,
-  onCurvesChange,
-  onApply,
-} = props;
+    demo,
+    photo,
+    lut,
+    lutSize,
+    strength,
+    adjustments,
+    compare,
+    split,
+    busyLabel,
+    viewerRef,
+    onBack,
+    onReset,
+    onCompareChange,
+    onSplitChange,
+    onOpenPhoto,
+    onError,
+    onBegin,
+    onAdjust,
+    onHslChange,
+    onWheelChange,
+    onCurvesChange,
+    onApply,
+  } = props;
   const drawer = useWorkspaceDrawer();
   const [band, setBand] = useState(0);
 
@@ -128,11 +128,7 @@ export default function ColorWorkspace() {
               <MaterialIcon name="compare" size={15} />
               分屏对比
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onOpenPhoto}
-            >
+            <button type="button" className="btn btn-secondary" onClick={onOpenPhoto}>
               <MaterialIcon name="image" size={15} />
               打开照片
             </button>
@@ -182,9 +178,7 @@ export default function ColorWorkspace() {
               key={label}
               label={label}
               tone={index === 0 ? "coral" : index === 1 ? "teal" : "amber"}
-              value={
-                (adjustments.wheels[index] ?? [0, 0, 0]) as [number, number, number]
-              }
+              value={(adjustments.wheels[index] ?? [0, 0, 0]) as [number, number, number]}
               onBegin={onBegin}
               onChange={(value) => onWheelChange(index, value)}
             />

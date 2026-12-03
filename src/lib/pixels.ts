@@ -103,13 +103,7 @@ export function analyzePixels(image: ImageData | null): PixelAnalysis | null {
     }
   }
 
-  const globalMaxBin = Math.max(
-    1,
-    ...r,
-    ...g,
-    ...b,
-    ...luma,
-  );
+  const globalMaxBin = Math.max(1, ...r, ...g, ...b, ...luma);
 
   return {
     histogram: { r, g, b, luma, max: globalMaxBin },
@@ -130,8 +124,5 @@ export function analyzePixels(image: ImageData | null): PixelAnalysis | null {
 }
 
 export function lumaOfPixel(data: Uint8ClampedArray, index: number): number {
-  return (
-    (0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2]) /
-    255
-  );
+  return (0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2]) / 255;
 }

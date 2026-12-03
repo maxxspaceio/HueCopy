@@ -1,7 +1,4 @@
-export async function makeCoverDataUrl(
-  source: string,
-  maxEdge = 168,
-): Promise<string | null> {
+export async function makeCoverDataUrl(source: string, maxEdge = 168): Promise<string | null> {
   const image = new Image();
   image.src = source;
   try {

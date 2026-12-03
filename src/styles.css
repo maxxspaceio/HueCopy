@@ -19,12 +19,14 @@
   font-display: block;
 }
 
+/* Ligature subset built by scripts/subset-icons.py (56 glyphs, ~6 KiB).
+   `swap` is safe here: the file is tiny, so there is no visible FOUT. */
 @font-face {
   font-family: "Material Symbols Outlined";
-  src: url("./assets/fonts/material-symbols-outlined.ttf") format("truetype");
+  src: url("./assets/fonts/material-symbols-outlined.woff2") format("woff2");
   font-weight: 100 700;
   font-style: normal;
-  font-display: block;
+  font-display: swap;
 }
 
 :root {
@@ -160,7 +162,11 @@ img {
   direction: ltr;
   -webkit-font-feature-settings: "liga";
   -webkit-font-smoothing: antialiased;
-  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  font-variation-settings:
+    "FILL" 0,
+    "wght" 400,
+    "GRAD" 0,
+    "opsz" 24;
   flex: none;
 }
 
@@ -372,7 +378,9 @@ img {
   font-weight: 500;
   line-height: 18px;
   letter-spacing: 0.1px;
-  transition: color 100ms var(--ease-state), background 100ms var(--ease-state);
+  transition:
+    color 100ms var(--ease-state),
+    background 100ms var(--ease-state);
   white-space: nowrap;
 }
 
@@ -414,7 +422,9 @@ img {
   justify-content: center;
   color: var(--on-surface-variant);
   border-radius: var(--radius-sm);
-  transition: background 100ms var(--ease-state), color 100ms var(--ease-state);
+  transition:
+    background 100ms var(--ease-state),
+    color 100ms var(--ease-state);
 }
 
 .window-control:hover {
@@ -441,8 +451,11 @@ img {
   line-height: 18px;
   letter-spacing: 0.1px;
   border: 1px solid transparent;
-  transition: background 100ms var(--ease-state), color 100ms var(--ease-state),
-    border-color 100ms var(--ease-state), opacity 100ms var(--ease-state);
+  transition:
+    background 100ms var(--ease-state),
+    color 100ms var(--ease-state),
+    border-color 100ms var(--ease-state),
+    opacity 100ms var(--ease-state);
   white-space: nowrap;
 }
 
@@ -521,7 +534,9 @@ img {
   background: var(--surface-container);
   color: var(--on-surface-variant);
   border: 1px solid var(--outline-variant);
-  transition: background 100ms var(--ease-state), color 100ms var(--ease-state);
+  transition:
+    background 100ms var(--ease-state),
+    color 100ms var(--ease-state);
 }
 
 .btn-icon:hover:not(:disabled) {
@@ -548,7 +563,9 @@ img {
   font-weight: 500;
   line-height: 14px;
   letter-spacing: 0.2px;
-  transition: background 100ms var(--ease-state), border-color 100ms var(--ease-state),
+  transition:
+    background 100ms var(--ease-state),
+    border-color 100ms var(--ease-state),
     color 100ms var(--ease-state);
 }
 
@@ -959,7 +976,9 @@ img {
   border: 1px solid var(--outline-variant);
   aspect-ratio: 4 / 3;
   opacity: 0.62;
-  transition: opacity 100ms var(--ease-state), border-color 100ms var(--ease-state);
+  transition:
+    opacity 100ms var(--ease-state),
+    border-color 100ms var(--ease-state);
 }
 
 .project-thumb:hover,
@@ -1382,7 +1401,9 @@ img {
   font-weight: 500;
   line-height: 14px;
   letter-spacing: 0.2px;
-  transition: color 100ms var(--ease-state), background 100ms var(--ease-state);
+  transition:
+    color 100ms var(--ease-state),
+    background 100ms var(--ease-state);
   white-space: nowrap;
 }
 
@@ -1455,7 +1476,9 @@ img {
   font-size: 11px;
   font-weight: 400;
   line-height: 14px;
-  transition: color 100ms var(--ease-state), background 100ms var(--ease-state);
+  transition:
+    color 100ms var(--ease-state),
+    background 100ms var(--ease-state);
 }
 
 .segmented button:hover:not(:disabled) {
@@ -1488,7 +1511,9 @@ img {
   font-weight: 500;
   line-height: 14px;
   letter-spacing: 0.2px;
-  transition: color 100ms var(--ease-state), background 100ms var(--ease-state);
+  transition:
+    color 100ms var(--ease-state),
+    background 100ms var(--ease-state);
 }
 
 .chip:hover {
@@ -1750,7 +1775,9 @@ img {
   font-size: 11px;
   line-height: 14px;
   color: var(--on-surface-variant);
-  transition: background 100ms var(--ease-state), color 100ms var(--ease-state);
+  transition:
+    background 100ms var(--ease-state),
+    color 100ms var(--ease-state);
 }
 
 .channel-tab.is-active {
@@ -1804,7 +1831,9 @@ img {
   font-size: 11px;
   font-weight: 500;
   line-height: 14px;
-  transition: color 100ms var(--ease-state), border-color 100ms var(--ease-state);
+  transition:
+    color 100ms var(--ease-state),
+    border-color 100ms var(--ease-state);
 }
 
 .preset-chip:hover {
@@ -1836,7 +1865,9 @@ img {
   height: 24px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--outline-variant);
-  transition: border-color 100ms var(--ease-state), transform 100ms var(--ease-state);
+  transition:
+    border-color 100ms var(--ease-state),
+    transform 100ms var(--ease-state);
 }
 
 .hsl-swatch:hover {
@@ -2618,7 +2649,9 @@ img {
   font-size: 11px;
   line-height: 14px;
   text-align: left;
-  transition: border-color 100ms var(--ease-state), color 100ms var(--ease-state);
+  transition:
+    border-color 100ms var(--ease-state),
+    color 100ms var(--ease-state);
   min-width: 0;
 }
 
@@ -3447,17 +3480,17 @@ textarea,
 
 /* A single, consistent keyboard focus ring for every interactive element. */
 :where(
-    button,
-    a,
-    input,
-    select,
-    textarea,
-    summary,
-    [role="tab"],
-    [role="menuitem"],
-    [role="button"],
-    [tabindex]:not([tabindex="-1"])
-  ):focus-visible {
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  summary,
+  [role="tab"],
+  [role="menuitem"],
+  [role="button"],
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-radius: 4px;
@@ -3672,15 +3705,15 @@ textarea,
   }
 
   :where(
-      button,
-      a,
-      input,
-      select,
-      textarea,
-      [role="tab"],
-      [role="menuitem"],
-      [tabindex]:not([tabindex="-1"])
-    ):focus-visible {
+    button,
+    a,
+    input,
+    select,
+    textarea,
+    [role="tab"],
+    [role="menuitem"],
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
     outline: 2px solid Highlight;
   }
 
