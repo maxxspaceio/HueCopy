@@ -17,6 +17,7 @@ import {
   formatBytes,
   formatFps,
   formatMs,
+  resolveExportBitDepth,
   suggestJpegPath,
 } from "../src/lib/format";
 import { BUILT_IN_PRESETS } from "../src/lib/presets";
@@ -99,6 +100,14 @@ describe("format helpers", () => {
     expect(suggestJpegPath("/tmp/a.RAW")).toBe("/tmp/a_HueCopy.jpg");
     expect(ensureExtension("out", "png")).toBe("out.png");
     expect(ensureExtension("out.png", ".png")).toBe("out.png");
+  });
+
+  it("clamps 16-bit output to TIFF only", () => {
+    expect(resolveExportBitDepth("tiff", 16)).toBe(16);
+    expect(resolveExportBitDepth("tiff", 8)).toBe(8);
+    expect(resolveExportBitDepth("jpg", 16)).toBe(8);
+    expect(resolveExportBitDepth("png", 16)).toBe(8);
+    expect(resolveExportBitDepth("jpg", 8)).toBe(8);
   });
 });
 

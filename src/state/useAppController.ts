@@ -23,7 +23,7 @@ import {
 } from "../lib/api";
 import { DemoUnsupportedError, getBackend } from "../lib/backend";
 import { makeCoverDataUrl } from "../lib/cover";
-import { fileName } from "../lib/format";
+import { fileName, resolveExportBitDepth } from "../lib/format";
 import { identityLut } from "../lib/lut";
 import { BUILT_IN_PRESETS, type RecipePreset } from "../lib/presets";
 import type { Workspace } from "../lib/workspaces";
@@ -84,9 +84,11 @@ export function useAppController() {
   const [saveLookOpen, setSaveLookOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>("jpg");
   const [exportColorSpace, setExportColorSpace] = useState<OutputColorSpace>("srgb");
-  const [exportBitDepth, setExportBitDepth] = useState<8 | 16>(16);
+  // 16-bit is only meaningful for TIFF. Default to 8-bit so exporting the
+  // default JPG never reaches Rust's "only TIFF supports 16-bit" guard.
+  const [exportBitDepth, setExportBitDepth] = useState<8 | 16>(8);
   const [batchColorSpace, setBatchColorSpace] = useState<OutputColorSpace>("srgb");
-  const [batchBitDepth, setBatchBitDepth] = useState<8 | 16>(16);
+  const [batchBitDepth, setBatchBitDepth] = useState<8 | 16>(8);
   const [exportQuality, setExportQuality] = useState(92);
   const [batchQueue, setBatchQueue] = useState<GalleryPhoto[]>([]);
   const [batchOutputDir, setBatchOutputDir] = useState<string | null>(null);
@@ -615,7 +617,7 @@ export function useAppController() {
           format: batchFormat,
           quality: batchQuality,
           colorSpace: batchColorSpace,
-          bitDepth: batchBitDepth,
+          bitDepth: resolveExportBitDepth(batchFormat, batchBitDepth),
           naming: batchNaming,
           includeCube: cube,
           adjustments,
@@ -686,7 +688,7 @@ export function useAppController() {
         photoPath: photo.path,
         format: exportFormat,
         colorSpace: exportColorSpace,
-        bitDepth: exportBitDepth,
+        bitDepth: resolveExportBitDepth(exportFormat, exportBitDepth),
         quality: exportQuality,
         lut: lut ?? identityLut(lutSize),
         lutSize,
@@ -1396,7 +1398,7 @@ export function useAppController() {
       format: batchFormat,
       quality: batchQuality,
       colorSpace: batchColorSpace,
-      bitDepth: batchBitDepth,
+      bitDepth: resolveExportBitDepth(batchFormat, batchBitDepth),
       naming: batchNaming,
       includeCube: batchIncludeCube,
       outputDir: batchOutputDir,

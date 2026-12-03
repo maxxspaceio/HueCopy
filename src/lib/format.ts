@@ -1,3 +1,5 @@
+import type { ExportFormat } from "./api";
+
 export function fileName(path: string): string {
   const parts = path.split(/[\\/]/);
   return parts[parts.length - 1] || path;
@@ -48,4 +50,14 @@ export function suggestCubePath(path: string): string {
 export function ensureExtension(path: string, extension: string): string {
   const normalized = extension.startsWith(".") ? extension : `.${extension}`;
   return /\.[^/.]+$/.test(path) ? path : `${path}${normalized}`;
+}
+
+/**
+ * 16-bit output is a TIFF-only capability. Any other format must be written as
+ * 8-bit, otherwise `save_color_managed_image` rejects the whole export with
+ * "只有 TIFF 支持 16-bit 输出". Keep the user's TIFF preference so switching
+ * back to TIFF restores it.
+ */
+export function resolveExportBitDepth(format: ExportFormat, preferred: 8 | 16): 8 | 16 {
+  return format === "tiff" ? preferred : 8;
 }

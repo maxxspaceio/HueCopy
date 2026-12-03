@@ -396,11 +396,14 @@ pub fn save_color_managed_image(
     if !matches!(bit_depth, 8 | 16) {
         return Err(ImageIoError::InvalidOption("位深度必须为 8 或 16".into()));
     }
-    if format != OutputFormat::Tiff && bit_depth != 8 {
-        return Err(ImageIoError::InvalidOption(
-            "只有 TIFF 支持 16-bit 输出".into(),
-        ));
-    }
+    // 16-bit is a TIFF-only container option. Other formats silently fall back
+    // to 8-bit instead of failing the whole export: the grading pipeline is
+    // 8-bit regardless, so writing 16-bit would not add precision anyway.
+    let effective_bit_depth = if format == OutputFormat::Tiff {
+        bit_depth
+    } else {
+        8
+    };
     if img.width() == 0 || img.height() == 0 {
         return Err(ImageIoError::InvalidOption("图像尺寸不能为零".into()));
     }
@@ -414,7 +417,7 @@ pub fn save_color_managed_image(
     }
     let file = File::create(path)?;
     let mut writer = BufWriter::new(file);
-    let result = match (format, bit_depth) {
+    let result = match (format, effective_bit_depth) {
         (OutputFormat::Png, 8) => encode_png(&image, &icc, &mut writer),
         (OutputFormat::Jpeg, 8) => encode_jpeg_with_icc(&image, quality, &icc, &mut writer),
         (OutputFormat::Tiff, 8) => encode_tiff(&image, 8, &icc, &mut writer),
@@ -509,13 +512,20 @@ pub fn estimate_output_bytes(
         .filter(|_| width > 0 && height > 0)
         .ok_or_else(|| ImageIoError::InvalidOption("图像尺寸无效或溢出".into()))?;
     let quality = quality.clamp(1, 100) as f64 / 100.0;
-    let bytes_per_pixel = match (format, bit_depth) {
+    // Non-TIFF formats are always 8-bit; do not reject an otherwise valid
+    // estimate just because a stale 16-bit preference was passed through.
+    let effective_bit_depth = if format == OutputFormat::Tiff {
+        bit_depth
+    } else {
+        8
+    };
+    let bytes_per_pixel = match (format, effective_bit_depth) {
         (OutputFormat::Png, 8) => 1.5,
         (OutputFormat::Jpeg, 8) => 0.18 + 1.7 * quality * quality,
-        (OutputFormat::Tiff, 8 | 16) => 3.0 * f64::from(bit_depth) / 8.0,
+        (OutputFormat::Tiff, 8 | 16) => 3.0 * f64::from(effective_bit_depth) / 8.0,
         _ => {
             return Err(ImageIoError::InvalidOption(
-                "只有 TIFF 支持 16-bit 输出".into(),
+                "位深度必须为 8 或 16".into(),
             ))
         }
     };
@@ -906,18 +916,31 @@ mod tests {
     }
 
     #[test]
-    fn export_options_and_size_estimate_are_validated() {
+    fn non_tiff_16_bit_preference_falls_back_to_8_bit() {
+        // A stale 16-bit preference must not break JPG/PNG export: only TIFF
+        // has a 16-bit container, and the grading pipeline is 8-bit anyway.
+        let dir = test_dir("non-tiff-16-bit");
         let image = RgbImage::new(2, 2);
-        assert!(save_color_managed_image(
+        let path = dir.join("fallback.png");
+        save_color_managed_image(
             &image,
-            Path::new("unused.jpg"),
-            OutputFormat::Jpeg,
+            &path,
+            OutputFormat::Png,
             OutputColorSpace::Srgb,
             16,
-            90
+            90,
         )
-        .is_err());
-        assert!(estimate_output_bytes(100, 100, "jpeg", 90, 16).is_err());
+        .unwrap();
+        assert_eq!(image::open(&path).unwrap().color(), image::ColorType::Rgb8);
+        assert_eq!(
+            estimate_output_bytes(100, 100, "jpeg", 90, 16).unwrap(),
+            estimate_output_bytes(100, 100, "jpeg", 90, 8).unwrap()
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn export_options_and_size_estimate_are_validated() {
         let low = estimate_output_bytes(1000, 500, "jpeg", 30, 8).unwrap();
         let high = estimate_output_bytes(1000, 500, "jpeg", 95, 8).unwrap();
         assert!(high > low);
@@ -926,5 +949,6 @@ mod tests {
             64096
         );
         assert!(estimate_output_bytes(u32::MAX, u32::MAX, "png", 90, 8).is_err());
+        assert!(estimate_output_bytes(100, 100, "tiff", 90, 24).is_err());
     }
 }
