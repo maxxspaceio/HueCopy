@@ -8,7 +8,7 @@
     <img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19" />
     <img src="https://img.shields.io/badge/Rust-stable-000000?logo=rust&logoColor=white" alt="Rust" />
-    <img src="https://img.shields.io/badge/version-v0.0.1-blue" alt="Version v0.0.1" />
+    <img src="https://img.shields.io/badge/version-v0.0.2-blue" alt="Version v0.0.2" />
     <img src="https://img.shields.io/badge/license-MIT-3DA639" alt="MIT" />
   </p>
 </div>
@@ -20,6 +20,12 @@
 HueCopy（仓库名 OpenColorby）是一款 Windows 桌面调色工具：从一张参考图提取色彩风格，实时预览并继续精修，最后把同一套配方批量应用到整组照片。所有计算都在本机完成，照片不会上传。
 
 追色不是简单的滤镜叠加：它在 Oklab 空间统计参考图与目标图，生成 33³ 3D LUT，导出时保留原始分辨率并嵌入 ICC 色彩配置。
+
+## 界面预览
+
+![HueCopy 界面预览](docs/preview.png)
+
+仿色工作台（Windows 11）：左侧「参考图色彩 DNA」与项目图库，中间分屏对比预览与缩放控件，右侧 AI 调色建议、RGB 直方图与配方参数面板。
 
 ## 功能
 
