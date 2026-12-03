@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "note": "Single source of truth for the color pipeline. GLSL preview (src/gpu) and Rust export (crates/oc-core) must both read these values. Run `npm run check:parity` in CI.",
+  "pipelineOrder": [
+    "clarity",
+    "exposure",
+    "temperature",
+    "tint",
+    "highlights",
+    "shadows",
+    "contrast",
+    "wheels",
+    "tone",
+    "curves",
+    "hsl",
+    "vibrance",
+    "saturation",
+    "lut",
+    "grain"
+  ],
+  "grain": {
+    "grid": 1024,
+    "amplitudeMilli": 120
+  },
+  "clarity": {
+    "blurMaxEdge": 512
+  },
+  "lut": {
+    "defaultSize": 33
+  },
+  "preview": {
+    "maxEdge": 2400,
+    "quality": 84
+  }
+}

@@ -9,5 +9,6 @@ src-tauri/target/
 .idea/
 /samples/
 .tools/
+.workbuddy/
 
 vibe_images/

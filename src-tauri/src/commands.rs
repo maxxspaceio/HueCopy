@@ -15,8 +15,8 @@ use tauri::State;
 
 use crate::cache::{ImageCache, StatsCache};
 
-const PREVIEW_MAX_EDGE: u32 = 2400;
-const PREVIEW_QUALITY: u8 = 84;
+const PREVIEW_MAX_EDGE: u32 = oc_core::contract::PREVIEW_MAX_EDGE;
+const PREVIEW_QUALITY: u8 = oc_core::contract::PREVIEW_QUALITY as u8;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
