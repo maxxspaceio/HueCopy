@@ -34,6 +34,9 @@ const sampleContext = read("src/state/SampleContext.tsx");
 const shell = read("src/AppShell.tsx");
 const studio = read("src/features/studio/StudioWorkspace.tsx");
 const color = read("src/features/color/ColorWorkspace.tsx");
+const tauriConf = JSON.parse(read("src-tauri/tauri.conf.json"));
+const capabilities = JSON.parse(read("src-tauri/capabilities/default.json"));
+const cacheRs = read("src-tauri/src/cache.rs");
 
 const stripComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -241,6 +244,33 @@ check(
     color.includes("usePixelSample()") &&
     !studio.includes("sample: ImageData | null") &&
     !color.includes("sample: ImageData | null"),
+);
+
+// --- Native security: CSP, allowlist, bounded caches. ---
+const csp = tauriConf.app?.security?.csp;
+check(
+  "Tauri CSP is enabled with an explicit directive set",
+  csp &&
+    typeof csp === "object" &&
+    ["default-src", "connect-src", "script-src", "style-src", "img-src", "object-src"].every(
+      (key) => typeof csp[key] === "string",
+    ) &&
+    csp["connect-src"].includes("ipc:") &&
+    csp["connect-src"].includes("http://ipc.localhost"),
+);
+check(
+  "Capabilities stay an explicit allowlist",
+  Array.isArray(capabilities.permissions) &&
+    capabilities.permissions.length > 0 &&
+    capabilities.windows?.length === 1 &&
+    !capabilities.permissions.some((permission) => permission.includes("*")),
+);
+check(
+  "StatsCache is bounded with LRU eviction",
+  cacheRs.includes("const STATS_CACHE_CAPACITY") &&
+    cacheRs.includes("pop_front()") &&
+    cacheRs.includes("push_back(") &&
+    !cacheRs.includes("HashMap<PathBuf, CachedStats>"),
 );
 
 if (failures.length > 0) {

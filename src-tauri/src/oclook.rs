@@ -185,7 +185,6 @@ mod tests {
     use super::*;
     use oc_core::adjust::Adjustments;
     use oc_core::stats::QUANTILE_COUNT;
-    use rusqlite::Connection;
 
     fn stats() -> ImageStats {
         ImageStats {
