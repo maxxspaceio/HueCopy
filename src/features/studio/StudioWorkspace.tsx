@@ -89,7 +89,16 @@ interface StudioWorkspaceProps {
   onError: (message: string) => void;
 }
 
-const QUICK_IDS = ["neon-night", "portra-400", "classic-neg", "cinestill-800t"];
+// Six quick presets fill the 2-column grid completely, so the left rail has
+// no dead space between the palette and the recent-photos strip.
+const QUICK_IDS = [
+  "neon-night",
+  "portra-400",
+  "classic-neg",
+  "cinestill-800t",
+  "matte-nordic",
+  "airy-daylight",
+];
 
 export default function StudioWorkspace() {
   const props: StudioWorkspaceProps = useAppState().studio;
