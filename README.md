@@ -105,10 +105,10 @@ React + WebGL2 预览                 Rust / Tauri
 │  │  ├─ color/                # 色轮与曲线精修
 │  │  ├─ library/              # 预设配方库
 │  │  └─ batch/                # 批量导出
-│  ├─ components/              # Viewer、CurveEditor、ColorWheel、Scopes 等
+│  ├─ components/              # Viewer、CurveEditor、ColorWheel、Scopes、响应式抽屉等
 │  ├─ gpu/                     # WebGL2 预览渲染器、GLSL 与共享管线契约
 │  ├─ lib/                     # Tauri API、后端适配器、演示模式、预设与 LUT 工具
-│  └─ styles.css               # 设计令牌与全局样式
+│  └─ styles.css               # 设计令牌、响应式与高对比度样式
 ├─ crates/oc-core/src/         # 纯 Rust 图像核心
 │  ├─ adjust.rs                # 调色管线与曲线插值
 │  ├─ color.rs                 # Oklab / sRGB 转换
@@ -118,6 +118,9 @@ React + WebGL2 预览                 Rust / Tauri
 │  ├─ export.rs                # 全分辨率导出与编码
 │  └─ wic_decode.rs            # Windows HEIC/RAW 解码
 ├─ src-tauri/src/              # Tauri 命令、SQLite 图库、批量任务、更新
+├─ scripts/                    # parity 校验、版本同步、图标子集化、E2E 冒烟
+├─ tests/                      # Vitest 单元测试
+├─ .github/workflows/          # CI：lint / 单测 / parity / 构建 / E2E / cargo test
 ├─ docs/                       # 调研报告、设计系统与四屏设计稿
 └─ samples/                    # 开发样例与验收产物
 ```

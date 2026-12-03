@@ -16,10 +16,11 @@ re-reading this spec:
   `package.json` (the single source of truth). `npm run sync:version` mirrors it
   into `tauri.conf.json`, `Cargo.toml`, the README badge and both lockfiles;
   `npm run check:parity` verifies they all agree.
-- **Workspaces.** Four workspaces still exist in `src/lib/workspaces.ts`
-  (`studio`, `color`, `library`, `batch`), but the header exposes only three
-  tabs. 色轮与曲线精修 is reached from the Studio 色轮/曲线 button or the `C`
-  shortcut, and `Escape` returns to Studio.
+- **Workspaces.** Four workspaces exist in `src/lib/workspaces.ts`
+  (`studio`, `color`, `library`, `batch`) and the header exposes all four as
+  tabs. 色轮与曲线精修 is also reachable from the Studio 色轮/曲线 button or the
+  `C` shortcut, and `Escape` returns to Studio. `?` opens the in-app shortcut
+  help panel.
 - **File formats / color.** RAW, HEIC/HEIF, 16-bit TIFF and Display P3 are
   implemented, not "not implemented": see `crates/oc-core/src/image_io.rs`
   (ICC / EXIF / 16-bit tests) and `crates/oc-core/src/wic_decode.rs`. Export

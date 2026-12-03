@@ -72,7 +72,9 @@ for lookup in gsub.LookupList.Lookup:
                 if name:
                     mapping[name] = ligature.LigGlyph
 
-icons = {name: mapping[name] for name in candidates if name in mapping}
+# Iterate deterministically: Python randomizes set/hash order between runs,
+# which otherwise reshuffles the glyph order and produces a different WOFF2.
+icons = {name: mapping[name] for name in sorted(candidates) if name in mapping}
 if not icons:
     raise SystemExit("No icon ligatures resolved; check the source font.")
 
@@ -83,7 +85,7 @@ if missing_icons:
 # 3. Keep the icon glyphs plus the input glyphs their names are shaped from.
 shaping_chars = set("".join(icons)) | set(" ")
 keep = set(icons.values())
-for char in shaping_chars:
+for char in sorted(shaping_chars):
     glyph = cmap.get(ord(char))
     if glyph:
         keep.add(glyph)
@@ -98,27 +100,31 @@ subsetter.populate(glyphs=sorted(keep))
 subsetter.subset(font)
 
 font.flavor = "woff2"
+# fontTools refreshes head.modified on save by default; Brotli then makes that
+# single changed byte rewrite the entire file on every run.
+font.recalcTimestamp = False
 font.save(OUTPUT)
 
 before = SOURCE.stat().st_size
 after = OUTPUT.stat().st_size
-MANIFEST.write_text(
-    json.dumps(
-        {
-            "source": str(SOURCE.relative_to(ROOT)).replace("\\", "/"),
-            "output": str(OUTPUT.relative_to(ROOT)).replace("\\", "/"),
-            "icons": sorted(icons),
-            "usedIcons": sorted(used_icons),
-            "missingIcons": missing_icons,
-            "iconGlyphs": len(set(icons.values())),
-            "sourceBytes": before,
-            "subsetBytes": after,
-        },
-        indent=2,
+# Always write LF so regenerating on Windows does not churn the line endings.
+with MANIFEST.open("w", encoding="utf-8", newline="\n") as handle:
+    handle.write(
+        json.dumps(
+            {
+                "source": str(SOURCE.relative_to(ROOT)).replace("\\", "/"),
+                "output": str(OUTPUT.relative_to(ROOT)).replace("\\", "/"),
+                "icons": sorted(icons),
+                "usedIcons": sorted(used_icons),
+                "missingIcons": missing_icons,
+                "iconGlyphs": len(set(icons.values())),
+                "sourceBytes": before,
+                "subsetBytes": after,
+            },
+            indent=2,
+        )
+        + "\n",
     )
-    + "\n",
-    encoding="utf-8",
-)
 print(
     f"Icon subset: {len(icons)} names / {len(set(icons.values()))} glyphs, "
     f"{before / 1024:.0f} KiB -> {after / 1024:.1f} KiB "
