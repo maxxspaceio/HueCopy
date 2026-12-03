@@ -622,6 +622,14 @@ img {
   min-height: 0;
 }
 
+/* A scrollable flex column must NOT shrink its children. When the AI
+   suggestion list grows, flex used to squeeze `.inspector-tabs` to 0px and
+   its panels painted on top of the footer (overlapping buttons). Let the rail
+   scroll instead. */
+.rail > * {
+  flex-shrink: 0;
+}
+
 .rail-left {
   border-right: 1px solid var(--outline-variant);
 }
@@ -905,7 +913,8 @@ img {
   flex-direction: column;
   gap: 8px;
   /* Absorb the rail's leftover height so the 3x2 preset grid fills it and
-     no blank band appears above the recent-photos strip. */
+     no blank band appears above the recent-photos strip. This section may
+     shrink on short screens; the card images keep a 40px floor. */
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -1389,7 +1398,8 @@ img {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  flex: 1;
+  /* Grow into leftover space, but never shrink below the tab content. */
+  flex: 1 0 auto;
   min-height: 0;
 }
 
@@ -1432,6 +1442,10 @@ img {
   flex-direction: column;
   gap: 16px;
   min-height: 0;
+}
+
+.tab-panel > * {
+  flex-shrink: 0;
 }
 
 .tab-panel.is-tight {

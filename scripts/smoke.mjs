@@ -202,6 +202,65 @@ try {
     "wide: rails are static again",
   );
 
+  // --- Rail layout regressions -------------------------------------------
+  // Six quick presets must fill the left rail: a fixed 4-card grid left a
+  // large blank band above the project strip.
+  const leftLayout = await page.evaluate(() => {
+    const rect = (el) => el.getBoundingClientRect();
+    const left = document.querySelector(".rail-left");
+    const cards = [...document.querySelectorAll(".quick-card")];
+    const strip = document.querySelector(".project-strip");
+    const last = cards.at(-1);
+    return {
+      cardCount: cards.length,
+      gap: last ? Math.round(rect(strip).top - rect(last).bottom) : 9999,
+      overflow: left.scrollHeight - left.clientHeight,
+      minCardHeight: Math.min(...cards.map((card) => rect(card).height)),
+    };
+  });
+  assert(leftLayout.cardCount === 6, "six quick presets fill the 2-column grid");
+  assert(leftLayout.gap < 40, "no blank band above the project strip");
+  assert(leftLayout.overflow <= 4, "left rail does not overflow vertically");
+  assert(leftLayout.minCardHeight > 60, "preset cards keep a usable height");
+
+  // The real suggestion generator is disabled in demo mode, so inject the
+  // same chip DOM the generated state renders. A long list used to squeeze
+  // `.inspector-tabs` to 0px and paint its panels over the footer.
+  const rightLayout = await page.evaluate(() => {
+    const panel = document.querySelector(".suggestion-panel");
+    const list = document.createElement("div");
+    list.className = "suggestion-list";
+    for (let i = 0; i < 6; i++) {
+      const chip = document.createElement("div");
+      chip.className = "suggestion-chip";
+      chip.innerHTML =
+        '<div class="suggestion-chip-main"><span class="suggestion-key">曝光 +0.12</span></div>' +
+        '<div class="suggestion-reason">整体亮度偏暗，建议适度提升曝光并保留高光细节。</div>';
+      list.appendChild(chip);
+    }
+    panel.appendChild(list);
+    const apply = document.createElement("button");
+    apply.className = "btn btn-secondary btn-block";
+    apply.textContent = "全部应用";
+    panel.appendChild(apply);
+
+    const rect = (el) => el.getBoundingClientRect();
+    const tabs = document.querySelector(".inspector-tabs");
+    const footer = document.querySelector(".inspector-footer");
+    const tabPanel = document.querySelector(".tab-panel");
+    const lastPanel = [...tabPanel.children].at(-1);
+    const suggestion = document.querySelector(".suggestion-panel");
+    const histogram = document.querySelector(".histogram-card");
+    return {
+      squeezed: tabs.scrollHeight > tabs.clientHeight + 2,
+      footerOverlaps: rect(footer).top < rect(lastPanel).bottom - 1,
+      suggestionOverlapsHistogram: rect(suggestion).bottom > rect(histogram).top + 1,
+    };
+  });
+  assert(!rightLayout.squeezed, "a long suggestion list does not squeeze inspector tabs");
+  assert(!rightLayout.footerOverlaps, "footer never overlaps inspector tab panels");
+  assert(!rightLayout.suggestionOverlapsHistogram, "suggestion list never overlaps the histogram");
+
   if (failures > 0) {
     console.error(`\n${failures} smoke assertion(s) failed.`);
     process.exitCode = 1;

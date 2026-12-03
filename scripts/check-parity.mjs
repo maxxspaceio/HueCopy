@@ -562,6 +562,25 @@ check(
     tauriLib.includes("small_work_area_clamps_height_and_stays_inside"),
 );
 
+// --- Studio rail layout: no blank band, no squeezed/overlapping panels. ---
+check(
+  "Six quick presets and non-shrinking rails keep the studio layout intact",
+  [
+    "neon-night",
+    "portra-400",
+    "classic-neg",
+    "cinestill-800t",
+    "matte-nordic",
+    "airy-daylight",
+  ].every((id) => studio.includes(`"${id}"`)) &&
+    styles.includes("grid-template-rows: repeat(3, minmax(0, 1fr))") &&
+    styles.includes(".rail > * {") &&
+    styles.includes("flex-shrink: 0") &&
+    styles.includes("flex: 1 0 auto") &&
+    smokeScript.includes("footer never overlaps inspector tab panels") &&
+    smokeScript.includes("six quick presets fill the 2-column grid"),
+);
+
 if (failures.length > 0) {
   console.error(`\n${failures.length} parity check(s) failed.`);
   process.exit(1);
