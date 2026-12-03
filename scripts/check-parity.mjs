@@ -47,6 +47,8 @@ const viteConfig = read("vite.config.ts");
 const designSpec = read("docs/superpowers/specs/2026-12-01-huecopy-redesign-design.md");
 const designSystem = read("docs/stitch_ui/huecopy_design_system.md");
 const styles = read("src/styles.css");
+const shortcutsTs = read("src/lib/shortcuts.ts");
+const helpDialog = read("src/components/ShortcutHelpDialog.tsx");
 
 const stripComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -355,6 +357,39 @@ check(
     header.includes('case "Tab":') &&
     header.includes("focusTriggerOnCloseRef") &&
     header.includes('aria-labelledby="header-menu-trigger"'),
+);
+
+// --- Color tab + in-app shortcut help. ---
+check(
+  "Header exposes four workspace tabs including the color workspace",
+  (header.match(/id: "(?:studio|library|batch|color)"/g) ?? []).length === 4 &&
+    header.includes('id: "color"') &&
+    color.includes("onBack") &&
+    color.includes("返回工作台"),
+);
+check(
+  "Shortcut help opens with ? or the menu and owns its own keys",
+  controllerCode.includes('event.key === "?"') &&
+    controllerCode.includes("s.setHelpOpen(true)") &&
+    controllerCode.includes("if (s.helpOpen) return;") &&
+    header.includes("onShowShortcutHelp") &&
+    shell.includes("ShortcutHelpDialog") &&
+    helpDialog.includes("SHORTCUTS") &&
+    styles.includes(".shortcut-table"),
+);
+const shortcutSection = readme.split("## 快捷键")[1]?.split("\n## ")[0] ?? "";
+const readmeActions = [...shortcutSection.matchAll(/^\|[^|]+\|\s*([^|]+?)\s*\|$/gm)]
+  .map((match) => match[1].trim())
+  .filter((action) => action && action !== "操作" && !action.startsWith("---"));
+const shortcutActions = [...shortcutsTs.matchAll(/action: "([^"]+)"/g)].map(
+  (match) => match[1],
+);
+check(
+  "Shortcut help data mirrors the README table",
+  readmeActions.length === shortcutActions.length &&
+    readmeActions.length === 14 &&
+    shortcutActions.every((action) => readmeActions.includes(action)),
+  `readme=${readmeActions.length} ts=${shortcutActions.length}`,
 );
 
 if (failures.length > 0) {

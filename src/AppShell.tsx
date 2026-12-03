@@ -2,6 +2,7 @@ import AppHeader from "./components/AppHeader";
 import GalleryModal from "./components/GalleryModal";
 import MaterialIcon from "./components/MaterialIcon";
 import SaveLookDialog from "./components/SaveLookDialog";
+import ShortcutHelpDialog from "./components/ShortcutHelpDialog";
 import WindowResizers from "./components/WindowResizers";
 import ColorWorkspace from "./features/color/ColorWorkspace";
 import StudioWorkspace from "./features/studio/StudioWorkspace";
@@ -26,6 +27,8 @@ export default function AppShell() {
     setGalleryOpen,
     saveLookOpen,
     setSaveLookOpen,
+    helpOpen,
+    setHelpOpen,
     activeLook,
     handleOpenPhoto,
     handleImportFolder,
@@ -65,6 +68,7 @@ export default function AppShell() {
           onOpenGallery={() => setGalleryOpen(true)}
           onSaveLook={() => setSaveLookOpen(true)}
           onCheckUpdate={() => void handleCheckUpdate()}
+          onShowShortcutHelp={() => setHelpOpen(true)}
           onAbout={() =>
             setToast(`HueCopy ${__APP_VERSION__} · MaxxSpace · 照片仅在本机处理，不上传云端。`)
           }
@@ -98,6 +102,8 @@ export default function AppShell() {
           onClose={() => setSaveLookOpen(false)}
           onSubmit={handleSaveLook}
         />
+
+        <ShortcutHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
 
         {(error || toast) && (
           <div className="toast-layer">

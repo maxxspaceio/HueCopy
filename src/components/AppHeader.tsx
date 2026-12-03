@@ -26,12 +26,14 @@ interface AppHeaderProps {
   onSaveLook: () => void;
   onCheckUpdate: () => void;
   onAbout: () => void;
+  onShowShortcutHelp: () => void;
 }
 
 const WORKSPACES: Array<{ id: Workspace; label: string; icon: string }> = [
   { id: "studio", label: "仿色工作台", icon: "tune" },
   { id: "library", label: "预设配方库", icon: "collections_bookmark" },
   { id: "batch", label: "批量导出", icon: "dynamic_feed" },
+  { id: "color", label: "色轮与曲线", icon: "palette" },
 ];
 
 const MENU_ITEM_SELECTOR = '[role="menuitem"]:not(:disabled)';
@@ -52,6 +54,7 @@ export default function AppHeader({
   onSaveLook,
   onCheckUpdate,
   onAbout,
+  onShowShortcutHelp,
 }: AppHeaderProps) {
   const native = !getBackend().isDemo;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -342,6 +345,17 @@ export default function AppHeader({
             >
               <MaterialIcon name="restart_alt" size={16} />
               检查更新
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => run(onShowShortcutHelp)}
+            >
+              <MaterialIcon name="keyboard" size={16} />
+              快捷键帮助
+              <span className="mono-sm">?</span>
             </button>
             <button
               type="button"

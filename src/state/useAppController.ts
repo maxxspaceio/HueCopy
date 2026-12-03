@@ -97,6 +97,7 @@ export function useAppController() {
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
   const [batchResult, setBatchResult] = useState<BatchExportResult | null>(null);
   const [batchStatuses, setBatchStatuses] = useState<Record<string, QueueStatus>>({});
+  const [helpOpen, setHelpOpen] = useState(false);
   // One reducer owns every editable value plus the undo/redo stacks.
   const [editor, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
   const { adjustments, strength, lut, lutSize, refStats, activeLookId, activePresetId } = editor;
@@ -934,6 +935,7 @@ export function useAppController() {
     photo,
     gallery,
     galleryOpen,
+    helpOpen,
     activeLook,
     refStats,
     reference,
@@ -945,6 +947,7 @@ export function useAppController() {
     setStrength,
     setGalleryOpen,
     setSaveLookOpen,
+    setHelpOpen,
     beginHistory,
     handleImportFolder,
     handleOpenPhoto,
@@ -966,6 +969,15 @@ export function useAppController() {
           target.tagName === "TEXTAREA" ||
           target.isContentEditable)
       ) {
+        return;
+      }
+
+      // While the shortcut help is open the dialog owns Escape / ?, and all
+      // other shortcuts stay inert so a keypress cannot change the photo.
+      if (s.helpOpen) return;
+      if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
+        event.preventDefault();
+        s.setHelpOpen(true);
         return;
       }
 
@@ -1160,6 +1172,8 @@ export function useAppController() {
     setLibrarySelection,
     saveLookOpen,
     setSaveLookOpen,
+    helpOpen,
+    setHelpOpen,
     exportFormat,
     setExportFormat,
     exportColorSpace,
