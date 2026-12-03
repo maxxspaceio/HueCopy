@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAppState } from "../../state/AppContext";
 import type { RefObject } from "react";
 import ColorWheel from "../../components/ColorWheel";
 import CurveEditor from "../../components/CurveEditor";
@@ -37,7 +38,9 @@ interface ColorWorkspaceProps {
   onApply: () => void;
 }
 
-export default function ColorWorkspace({
+export default function ColorWorkspace() {
+  const props: ColorWorkspaceProps = useAppState().color;
+  const {
   demo,
   photo,
   lut,
@@ -61,7 +64,7 @@ export default function ColorWorkspace({
   onWheelChange,
   onCurvesChange,
   onApply,
-}: ColorWorkspaceProps) {
+} = props;
   const [band, setBand] = useState(0);
 
   return (

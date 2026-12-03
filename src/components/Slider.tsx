@@ -58,6 +58,11 @@ export default function Slider({
         disabled={disabled}
         aria-label={ariaLabel ?? label}
         onPointerDown={onBegin}
+        onKeyDown={(event) => {
+          // Keyboard scrubbing must open a history transaction too; ignore
+          // auto-repeat so holding an arrow key records a single undo step.
+          if (!event.repeat) onBegin?.();
+        }}
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </label>

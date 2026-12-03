@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAppState } from "../../state/AppContext";
 import MaterialIcon from "../../components/MaterialIcon";
 import type { GalleryPhoto, ImportedImage, LookItem } from "../../lib/api";
 import { PRESET_CATEGORIES, type RecipePreset } from "../../lib/presets";
@@ -61,7 +62,9 @@ function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString("zh-CN");
 }
 
-export default function LibraryWorkspace({
+export default function LibraryWorkspace() {
+  const props: LibraryWorkspaceProps = useAppState().library;
+  const {
   presets,
   looks,
   selection,
@@ -83,7 +86,7 @@ export default function LibraryWorkspace({
   onUsePhotoCover,
   onDeleteLook,
   onOpenPhoto,
-}: LibraryWorkspaceProps) {
+} = props;
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("全部配方");
   const [editName, setEditName] = useState("");

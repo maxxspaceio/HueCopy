@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAppState } from "../../state/AppContext";
 import type { RefObject } from "react";
 import Histogram from "../../components/Histogram";
 import MaterialIcon from "../../components/MaterialIcon";
@@ -83,7 +84,8 @@ interface StudioWorkspaceProps {
 
 const QUICK_IDS = ["neon-night", "portra-400", "classic-neg", "cinestill-800t"];
 
-export default function StudioWorkspace(props: StudioWorkspaceProps) {
+export default function StudioWorkspace() {
+  const props: StudioWorkspaceProps = useAppState().studio;
   const {
     demo,
     photo,

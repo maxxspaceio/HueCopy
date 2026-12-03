@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAppState } from "../../state/AppContext";
 import MaterialIcon from "../../components/MaterialIcon";
 import Slider from "../../components/Slider";
 import { estimateBatchOutput, isTauri } from "../../lib/api";
@@ -57,7 +58,8 @@ interface BatchWorkspaceProps {
   onOpenPhoto: () => void;
 }
 
-export default function BatchWorkspace(props: BatchWorkspaceProps) {
+export default function BatchWorkspace() {
+  const props: BatchWorkspaceProps = useAppState().batch;
   const {
     photo,
     gallery,
