@@ -46,6 +46,7 @@ const header = read("src/components/AppHeader.tsx");
 const viteConfig = read("vite.config.ts");
 const designSpec = read("docs/superpowers/specs/2026-12-01-huecopy-redesign-design.md");
 const designSystem = read("docs/stitch_ui/huecopy_design_system.md");
+const styles = read("src/styles.css");
 
 const stripComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -325,6 +326,35 @@ check(
     !designSystem.includes("sticker sheet") &&
     designSystem.includes("src/components/Slider.tsx") &&
     designSystem.includes("src/components/Viewer.tsx"),
+);
+
+// --- Accessibility: focus, motion, text selection, keyboard navigation. ---
+check(
+  "Focus ring, reduced-motion and selectable text are in the stylesheet",
+  /:focus-visible/.test(styles) &&
+    styles.includes("prefers-reduced-motion: reduce") &&
+    styles.includes("animation-duration: 0.01ms !important") &&
+    styles.includes("user-select: auto") &&
+    styles.indexOf("user-select: auto") > styles.indexOf("user-select: none"),
+);
+check(
+  "Workspace tabs use roving tabindex and arrow-key navigation",
+  header.includes('role="tablist"') &&
+    header.includes('aria-controls="workspace-panel"') &&
+    header.includes("tabIndex={workspace === item.id ? 0 : -1}") &&
+    header.includes("onTablistKeyDown") &&
+    shell.includes('id="workspace-panel"') &&
+    shell.includes('role="tabpanel"') &&
+    shell.includes("aria-labelledby={`workspace-tab-${workspace}`}"),
+);
+check(
+  "Overflow menu has arrow navigation, focus trap and aria association",
+  header.includes('aria-haspopup="menu"') &&
+    header.includes('role="menu"') &&
+    header.includes("onMenuKeyDown") &&
+    header.includes('case "Tab":') &&
+    header.includes("focusTriggerOnCloseRef") &&
+    header.includes('aria-labelledby="header-menu-trigger"'),
 );
 
 if (failures.length > 0) {

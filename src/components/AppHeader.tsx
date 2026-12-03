@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import MaterialIcon from "./MaterialIcon";
 import { getBackend } from "../lib/backend";
@@ -28,6 +34,8 @@ const WORKSPACES: Array<{ id: Workspace; label: string; icon: string }> = [
   { id: "batch", label: "批量导出", icon: "dynamic_feed" },
 ];
 
+const MENU_ITEM_SELECTOR = '[role="menuitem"]:not(:disabled)';
+
 export default function AppHeader({
   workspace,
   onWorkspaceChange,
@@ -48,16 +56,29 @@ export default function AppHeader({
   const native = !getBackend().isDemo;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuPanelRef = useRef<HTMLDivElement | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+  const focusTriggerOnCloseRef = useRef(false);
+
+  const closeMenu = useCallback((restoreFocus = true) => {
+    focusTriggerOnCloseRef.current = restoreFocus;
+    setMenuOpen(false);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        // The user clicked elsewhere; leave focus wherever it went.
         setMenuOpen(false);
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+      }
     };
     window.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
@@ -65,9 +86,84 @@ export default function AppHeader({
       window.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
+  }, [menuOpen, closeMenu]);
+
+  // Opening the menu moves focus to the first item; closing after a keyboard
+  // action returns focus to the trigger (WAI-ARIA menu pattern).
+  useEffect(() => {
+    if (menuOpen) {
+      const frame = window.requestAnimationFrame(() => {
+        menuPanelRef.current
+          ?.querySelector<HTMLButtonElement>(MENU_ITEM_SELECTOR)
+          ?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    if (focusTriggerOnCloseRef.current) {
+      focusTriggerOnCloseRef.current = false;
+      menuTriggerRef.current?.focus();
+    }
   }, [menuOpen]);
 
-  const closeMenu = () => setMenuOpen(false);
+  const menuItems = () =>
+    Array.from(
+      menuPanelRef.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEM_SELECTOR) ?? [],
+    );
+
+  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const items = menuItems();
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const focusAt = (index: number) => {
+      event.preventDefault();
+      items[((index % items.length) + items.length) % items.length].focus();
+    };
+    switch (event.key) {
+      case "ArrowDown":
+        focusAt(current < 0 ? 0 : current + 1);
+        break;
+      case "ArrowUp":
+        focusAt(current < 0 ? items.length - 1 : current - 1);
+        break;
+      case "Home":
+        focusAt(0);
+        break;
+      case "End":
+        focusAt(items.length - 1);
+        break;
+      case "Tab":
+        // Focus trap: Tab and Shift+Tab cycle within the open menu.
+        focusAt(current < 0 ? 0 : current + (event.shiftKey ? -1 : 1));
+        break;
+      case "Escape":
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu();
+        break;
+      default:
+        break;
+    }
+  };
+
+  // Roving tabindex + arrow-key navigation for the workspace tablist.
+  const onTablistKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const tabs = Array.from(
+      tablistRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [],
+    );
+    if (tabs.length === 0) return;
+    const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    let next = current;
+    if (event.key === "ArrowRight") next = current + 1;
+    else if (event.key === "ArrowLeft") next = current - 1;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    const index = ((next % tabs.length) + tabs.length) % tabs.length;
+    onWorkspaceChange(WORKSPACES[index].id);
+    tabs[index].focus();
+  };
+
   const run = (action: () => void) => {
     closeMenu();
     action();
@@ -86,15 +182,24 @@ export default function AppHeader({
       </div>
 
       <nav aria-label="主工作区">
-        <div role="tablist" className="workspace-tabs">
+        <div
+          role="tablist"
+          aria-label="工作区切换"
+          className="workspace-tabs"
+          ref={tablistRef}
+          onKeyDown={onTablistKeyDown}
+        >
           {WORKSPACES.map((item) => (
             <button
               key={item.id}
               type="button"
               role="tab"
+              id={`workspace-tab-${item.id}`}
+              aria-controls="workspace-panel"
               aria-selected={workspace === item.id}
               aria-label={item.label}
               title={item.label}
+              tabIndex={workspace === item.id ? 0 : -1}
               className={`workspace-tab ${workspace === item.id ? "is-active" : ""}`}
               onClick={() => onWorkspaceChange(item.id)}
             >
@@ -129,9 +234,13 @@ export default function AppHeader({
         <button
           type="button"
           className="btn-icon"
+          ref={menuTriggerRef}
+          id="header-menu-trigger"
           aria-label="更多操作"
+          aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((value) => !value)}
+          aria-controls={menuOpen ? "header-menu" : undefined}
+          onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
         >
           <MaterialIcon name="more_horiz" size={18} />
         </button>
@@ -169,11 +278,19 @@ export default function AppHeader({
         )}
 
         {menuOpen && (
-          <div className="menu" role="menu">
+          <div
+            className="menu"
+            role="menu"
+            id="header-menu"
+            aria-labelledby="header-menu-trigger"
+            ref={menuPanelRef}
+            onKeyDown={onMenuKeyDown}
+          >
             <button
               type="button"
               className="menu-item"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => run(onOpenPhoto)}
             >
               <MaterialIcon name="image" size={16} />
@@ -184,6 +301,7 @@ export default function AppHeader({
               type="button"
               className="menu-item"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => run(onImportFolder)}
             >
               <MaterialIcon name="folder_open" size={16} />
@@ -194,6 +312,7 @@ export default function AppHeader({
               type="button"
               className="menu-item"
               role="menuitem"
+              tabIndex={-1}
               disabled={!hasGallery}
               onClick={() => run(onOpenGallery)}
             >
@@ -205,6 +324,7 @@ export default function AppHeader({
               type="button"
               className="menu-item"
               role="menuitem"
+              tabIndex={-1}
               disabled={!canSaveLook}
               onClick={() => run(onSaveLook)}
             >
@@ -217,6 +337,7 @@ export default function AppHeader({
               type="button"
               className="menu-item"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => run(onCheckUpdate)}
             >
               <MaterialIcon name="restart_alt" size={16} />
@@ -226,6 +347,7 @@ export default function AppHeader({
               type="button"
               className="menu-item"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => run(onAbout)}
             >
               <MaterialIcon name="info" size={16} />

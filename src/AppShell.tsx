@@ -70,7 +70,13 @@ export default function AppShell() {
           }
         />
 
-        <main className="workspace-body">
+        <main
+          className="workspace-body"
+          id="workspace-panel"
+          role="tabpanel"
+          aria-labelledby={`workspace-tab-${workspace}`}
+          tabIndex={0}
+        >
           {workspace === "studio" && <StudioWorkspace />}
           {workspace === "color" && <ColorWorkspace />}
           {workspace === "library" && <LibraryWorkspace />}

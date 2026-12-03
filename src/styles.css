@@ -3228,3 +3228,81 @@ img {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   Accessibility
+   ========================================================================== */
+
+/* Readable text stays selectable. Only the drag-heavy chrome opts out; the old
+   blanket `body { user-select: none }` prevented copying file names, error
+   messages and parameter readouts. */
+body {
+  user-select: auto;
+}
+
+button,
+[role="tab"],
+[role="menuitem"],
+[data-tauri-drag-region],
+.app-header,
+.workspace-tabs,
+.menu,
+.slider,
+.color-wheel,
+.curve-editor,
+.viewer-stage,
+.split-divider,
+.window-resizer {
+  user-select: none;
+}
+
+input[type="search"],
+input[type="text"],
+textarea,
+.toast-message,
+.rail-title,
+.panel-title,
+.file-name,
+.stat-value,
+.mono-sm,
+.setting-label {
+  user-select: text;
+}
+
+/* A single, consistent keyboard focus ring for every interactive element. */
+:where(
+    button,
+    a,
+    input,
+    select,
+    textarea,
+    summary,
+    [role="tab"],
+    [role="menuitem"],
+    [role="button"],
+    [tabindex]:not([tabindex="-1"])
+  ):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Keep the ring visible on filled surfaces and inside menus. */
+.btn-primary:focus-visible,
+.menu-item:focus-visible,
+.workspace-tab.is-active:focus-visible {
+  outline-color: var(--tertiary);
+}
+
+/* Respect the OS "reduce motion" preference: no spinning loaders, no modal
+   slides, no hover transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
