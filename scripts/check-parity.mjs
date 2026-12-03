@@ -24,6 +24,10 @@ const renderer = read("src/gpu/PreviewRenderer.ts");
 const adjust = read("crates/oc-core/src/adjust.rs");
 const exportRs = read("crates/oc-core/src/export.rs");
 const grainTs = read("src/gpu/grain.ts");
+const keysTs = read("src/lib/adjustmentKeys.ts");
+const api = read("src/lib/api.ts");
+const app = read("src/App.tsx");
+const suggestRs = read("crates/oc-core/src/suggest.rs");
 
 console.log("Pipeline parity check");
 
@@ -129,6 +133,35 @@ check(
   "GLSL pipeline order matches JSON",
   JSON.stringify(glslOrder) === JSON.stringify(contract.pipelineOrder),
   `glsl=[${glslOrder.join(",")}]`,
+);
+
+const tsKeyBlock = keysTs.match(/export const NUMERIC_KEYS[^=]*=\s*\[([\s\S]*?)\];/);
+const tsKeys = tsKeyBlock
+  ? [...tsKeyBlock[1].matchAll(/"([A-Za-z]+)"/g)].map((m) => m[1])
+  : [];
+const rustKeyBlock = suggestRs.match(
+  /pub const VALID_SUGGESTION_KEYS[^=]*=\s*&\[([\s\S]*?)\];/,
+);
+const rustKeys = rustKeyBlock
+  ? [...rustKeyBlock[1].matchAll(/"([A-Za-z]+)"/g)].map((m) => m[1])
+  : [];
+check(
+  "Suggestion key whitelists match across TS and Rust",
+  JSON.stringify(tsKeys) === JSON.stringify(rustKeys) && tsKeys.length === 12,
+  `ts=[${tsKeys.join(",")}] rust=[${rustKeys.join(",")}]`,
+);
+check(
+  "ColorSuggestion.key is typed as NumericKey",
+  api.includes("key: NumericKey") && keysTs.includes("isNumericKey"),
+);
+check(
+  "Suggestions are validated at the IPC boundary",
+  api.includes("result.filter((item) => isNumericKey(item.key))"),
+);
+check(
+  "No unchecked string index into adjustments",
+  !app.includes("as unknown as Record<string, number>") &&
+    !app.includes("[key as NumericKey]"),
 );
 
 if (failures.length > 0) {

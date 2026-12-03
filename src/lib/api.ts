@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { isNumericKey } from "./adjustmentKeys";
+import type { NumericKey } from "./adjustmentKeys";
 
 export interface Adjustments {
   exposure: number;
@@ -26,8 +28,8 @@ export interface Adjustments {
 
 /** One local-rule adjustment suggestion from `suggest_adjustments`. */
 export interface ColorSuggestion {
-  /** Matches the frontend `NumericKey` so it can be applied directly. */
-  key: string;
+  /** A numeric slider key, validated at the IPC boundary. */
+  key: NumericKey;
   value: number;
   /** Display value, e.g. `+0.35 EV` or `+18%`. */
   label: string;
@@ -327,7 +329,10 @@ export async function matchWithStats(
 }
 
 export async function suggestAdjustments(imagePath: string): Promise<ColorSuggestion[]> {
-  return invoke<ColorSuggestion[]>("suggest_adjustments", { imagePath });
+  const result = await invoke<ColorSuggestion[]>("suggest_adjustments", { imagePath });
+  // IPC payloads are untyped at runtime. Drop unknown keys before they can be
+  // written into the adjustments object.
+  return result.filter((item) => isNumericKey(item.key));
 }
 
 export async function listLooks(): Promise<LookItem[]> {

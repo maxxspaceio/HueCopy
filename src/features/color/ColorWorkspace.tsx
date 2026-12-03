@@ -6,7 +6,7 @@ import MaterialIcon from "../../components/MaterialIcon";
 import Viewer from "../../components/Viewer";
 import type { ViewerHandle } from "../../components/Viewer";
 import { HslMixer } from "../../components/AdjustmentControls";
-import type { NumericKey } from "../../components/AdjustmentControls";
+import type { NumericKey } from "../../lib/adjustmentKeys";
 import { WaveformScope, Vectorscope } from "../../components/Scopes";
 import type { Adjustments, ImportedImage } from "../../lib/api";
 import { fileName } from "../../lib/format";

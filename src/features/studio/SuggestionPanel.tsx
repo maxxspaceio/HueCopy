@@ -1,12 +1,13 @@
 import MaterialIcon from "../../components/MaterialIcon";
 import type { ColorSuggestion } from "../../lib/api";
+import type { NumericKey } from "../../lib/adjustmentKeys";
 
 interface SuggestionPanelProps {
   suggestions: ColorSuggestion[] | null;
   busy: boolean;
   disabled: boolean;
   onGenerate: () => void;
-  onApplyOne: (key: string, value: number) => void;
+  onApplyOne: (key: NumericKey, value: number) => void;
   onApplyAll: () => void;
 }
 

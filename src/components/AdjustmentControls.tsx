@@ -1,19 +1,6 @@
 import Slider from "./Slider";
 import type { Adjustments } from "../lib/api";
-
-type NumericKey =
-  | "exposure"
-  | "contrast"
-  | "highlights"
-  | "shadows"
-  | "temperature"
-  | "tint"
-  | "vibrance"
-  | "saturation"
-  | "clarity"
-  | "grain"
-  | "skinProtection"
-  | "tone";
+import type { NumericKey } from "../lib/adjustmentKeys";
 
 interface AdjustmentSlidersProps {
   adjustments: Adjustments;
@@ -163,5 +150,4 @@ export function HslMixer({ hsl, band, onBandChange, onChange, onBegin }: HslMixe
   );
 }
 
-export type { NumericKey };
 export { signed, ev, percent };

@@ -6,7 +6,7 @@ import Slider from "../../components/Slider";
 import Viewer from "../../components/Viewer";
 import type { ViewerHandle } from "../../components/Viewer";
 import { AdjustmentSliders } from "../../components/AdjustmentControls";
-import type { NumericKey } from "../../components/AdjustmentControls";
+import type { NumericKey } from "../../lib/adjustmentKeys";
 import SuggestionPanel from "./SuggestionPanel";
 import type {
   Adjustments,
@@ -66,7 +66,7 @@ interface StudioWorkspaceProps {
   suggestions: ColorSuggestion[] | null;
   suggesting: boolean;
   onGenerateSuggestions: () => void;
-  onApplySuggestion: (key: string, value: number) => void;
+  onApplySuggestion: (key: NumericKey, value: number) => void;
   onApplyAllSuggestions: () => void;
   onSaveLook: () => void;
   onExport: () => void;

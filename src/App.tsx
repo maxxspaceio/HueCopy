@@ -5,7 +5,7 @@ import MaterialIcon from "./components/MaterialIcon";
 import SaveLookDialog from "./components/SaveLookDialog";
 import WindowResizers from "./components/WindowResizers";
 import type { ViewerHandle } from "./components/Viewer";
-import type { NumericKey } from "./components/AdjustmentControls";
+import type { NumericKey } from "./lib/adjustmentKeys";
 import StudioWorkspace from "./features/studio/StudioWorkspace";
 import ColorWorkspace from "./features/color/ColorWorkspace";
 import LibraryWorkspace from "./features/library/LibraryWorkspace";
@@ -1190,9 +1190,9 @@ export default function App() {
   }, [demo, photo]);
 
   const handleApplySuggestion = useCallback(
-    (key: string, value: number) => {
+    (key: NumericKey, value: number) => {
       beginHistory();
-      setAdjustments((current) => ({ ...current, [key as NumericKey]: value }));
+      setAdjustments((current) => ({ ...current, [key]: value }));
       setActiveLookId(null);
       setActivePresetId(null);
     },
@@ -1204,7 +1204,8 @@ export default function App() {
     setAdjustments((current) => {
       const next = cloneAdjustments(current);
       for (const item of suggestions ?? []) {
-        (next as unknown as Record<string, number>)[item.key] = item.value;
+        // Validated as a NumericKey at the IPC boundary: a type-safe field write.
+        next[item.key] = item.value;
       }
       return next;
     });

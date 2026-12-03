@@ -22,6 +22,23 @@ pub struct ColorSuggestion {
     pub reason: String,
 }
 
+/// Must stay identical to `NUMERIC_KEYS` in `src/lib/adjustmentKeys.ts`.
+/// `scripts/check-parity.mjs` asserts the two lists never diverge.
+pub const VALID_SUGGESTION_KEYS: &[&str] = &[
+    "exposure",
+    "contrast",
+    "highlights",
+    "shadows",
+    "temperature",
+    "tint",
+    "vibrance",
+    "saturation",
+    "clarity",
+    "grain",
+    "skinProtection",
+    "tone",
+];
+
 fn ev(value: f32) -> String {
     format!("{}{:.2} EV", if value > 0.0 { "+" } else { "" }, value)
 }
@@ -36,6 +53,10 @@ fn signed_pct(value: f32) -> String {
 }
 
 fn add(list: &mut Vec<ColorSuggestion>, key: &str, value: f32, direction: &str, reason: String) {
+    assert!(
+        VALID_SUGGESTION_KEYS.contains(&key),
+        "suggestion key must be a numeric slider key: {key}"
+    );
     let label = if key == "exposure" {
         ev(value)
     } else {
@@ -176,6 +197,32 @@ pub fn suggest_adjustments(stats: &ImageStats) -> Vec<ColorSuggestion> {
 mod tests {
     use super::*;
     use crate::stats::QUANTILE_COUNT;
+
+    #[test]
+    fn whitelist_covers_every_numeric_slider_key() {
+        assert_eq!(VALID_SUGGESTION_KEYS.len(), 12);
+        for key in [
+            "exposure", "contrast", "highlights", "shadows", "temperature",
+            "tint", "vibrance", "saturation", "clarity", "grain",
+            "skinProtection", "tone",
+        ] {
+            assert!(VALID_SUGGESTION_KEYS.contains(&key), "missing {key}");
+        }
+    }
+
+    #[test]
+    fn emitted_suggestions_only_use_valid_keys() {
+        for median in [0.15_f32, 0.5, 0.85] {
+            let stats = flat_stats(median);
+            for suggestion in suggest_adjustments(&stats) {
+                assert!(
+                    VALID_SUGGESTION_KEYS.contains(&suggestion.key.as_str()),
+                    "unexpected suggestion key {}",
+                    suggestion.key
+                );
+            }
+        }
+    }
 
     fn flat_stats(median: f32) -> ImageStats {
         let mut q = [0.0f32; QUANTILE_COUNT];
