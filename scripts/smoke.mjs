@@ -261,6 +261,45 @@ try {
   assert(!rightLayout.footerOverlaps, "footer never overlaps inspector tab panels");
   assert(!rightLayout.suggestionOverlapsHistogram, "suggestion list never overlaps the histogram");
 
+  // --- Recent-photos history ---------------------------------------------
+  // Opening a photo must persist it, and the history must survive a reload.
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("huecopy.recent-photos.v1") ?? "[]"),
+  );
+  assert(stored.length >= 1, "opening a photo persists a recent-photos entry");
+
+  await page.evaluate(() => {
+    const key = "huecopy.recent-photos.v1";
+    const list = JSON.parse(localStorage.getItem(key) ?? "[]");
+    list.unshift({
+      path: "demo://second-photo.jpg",
+      name: "second-photo.jpg",
+      thumb: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+    });
+    localStorage.setItem(key, JSON.stringify(list));
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".project-strip");
+  const thumbs = await page.locator(".project-thumb:not(.project-add)").count();
+  assert(thumbs === 2, `recent photos are restored after reload (${thumbs} thumbs)`);
+  assert(
+    (await page.locator(".project-strip .rail-heading .mono-sm").textContent())?.trim() === "2 张",
+    "recent counter reflects the restored history",
+  );
+  await page.getByRole("button", { name: "清空记录" }).click();
+  const cleared = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("huecopy.recent-photos.v1") ?? "[]"),
+  );
+  assert(cleared.length === 0, "clearing the history removes persisted records");
+  assert(
+    (await page.locator(".project-thumb:not(.project-add)").count()) === 0,
+    "clearing the history empties the strip",
+  );
+  assert(
+    (await page.locator(".project-empty").count()) === 1,
+    "empty state explains the recent-photos module",
+  );
+
   if (failures > 0) {
     console.error(`\n${failures} smoke assertion(s) failed.`);
     process.exitCode = 1;

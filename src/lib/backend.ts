@@ -319,18 +319,31 @@ class TauriBackend implements HueCopyBackend {
 
 class DemoBackend implements HueCopyBackend {
   readonly isDemo = true;
+  private opened = 0;
 
   async openPhoto(hasReference: boolean): Promise<OpenedPhoto> {
-    const photo = await makeDemoTarget();
+    const base = await makeDemoTarget();
+    // Give each open its own path so the recent-photos history can actually
+    // accumulate more than one entry in browser demo mode.
+    this.opened += 1;
+    const path = this.opened === 1 ? base.path : `demo://sample-photo-${this.opened}.jpg`;
+    const photo = { ...base, path };
+    const thumb = (await makeCoverDataUrl(photo.preview, 360)) ?? photo.preview;
     return {
       photo,
       reference: hasReference ? null : await makeDemoReference(),
-      gallery: [],
+      gallery: [{ path, name: fileName(path), thumb }],
     };
   }
 
-  loadPhoto(): Promise<ImportedImage> {
-    return unsupported("示例模式无法读取本地照片。", false);
+  async loadPhoto(path: string): Promise<ImportedImage> {
+    if (!path.startsWith("demo://")) {
+      return unsupported("示例模式无法读取本地照片。", false);
+    }
+    // History entries point at demo paths; resolve them back to the sample
+    // image so clicking a thumbnail really switches the preview.
+    const base = await makeDemoTarget();
+    return { ...base, path };
   }
 
   async pickReference() {

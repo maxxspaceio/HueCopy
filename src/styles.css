@@ -1030,6 +1030,19 @@ img {
   color: var(--on-surface);
 }
 
+.project-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.project-empty {
+  margin: 0;
+  font-size: 11px;
+  line-height: 15px;
+}
+
 /* Viewer */
 .viewer {
   flex: 1;

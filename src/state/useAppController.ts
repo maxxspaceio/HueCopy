@@ -26,6 +26,7 @@ import { makeCoverDataUrl } from "../lib/cover";
 import { fileName, resolveExportBitDepth } from "../lib/format";
 import { identityLut } from "../lib/lut";
 import { BUILT_IN_PRESETS, type RecipePreset } from "../lib/presets";
+import { mergeRecentPhotos, readRecentPhotos, writeRecentPhotos } from "../lib/recentPhotos";
 import type { Workspace } from "../lib/workspaces";
 import { DEFAULT_LUT_SIZE } from "../gpu/contract";
 import {
@@ -73,7 +74,10 @@ export function useAppController() {
   const [toast, setToast] = useState<string | null>(null);
   const [importMs, setImportMs] = useState<number | null>(null);
   const [matchMs, setMatchMs] = useState<number | null>(null);
-  const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
+  // "Recent photos" history: accumulated across imports and persisted across
+  // sessions. It also feeds the gallery modal, arrow-key navigation and the
+  // batch-queue candidates.
+  const [gallery, setGallery] = useState<GalleryPhoto[]>(readRecentPhotos);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryProgress, setGalleryProgress] = useState<GalleryProgress | null>(null);
   const [looks, setLooks] = useState<LookItem[]>([]);
@@ -103,6 +107,18 @@ export function useAppController() {
   // One reducer owns every editable value plus the undo/redo stacks.
   const [editor, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
   const { adjustments, strength, lut, lutSize, refStats, activeLookId, activePresetId } = editor;
+
+  // Persist the recent-photos history whenever it changes (also covers the
+  // initial restore, which simply writes the same records back).
+  useEffect(() => {
+    writeRecentPhotos(gallery);
+  }, [gallery]);
+
+  const clearRecentPhotos = useCallback(() => {
+    writeRecentPhotos([]);
+    setGallery([]);
+    setGalleryOpen(false);
+  }, []);
 
   // Stable setters keep every existing handler unchanged while routing writes
   // through the reducer; function updates avoid stale closures.
@@ -262,7 +278,8 @@ export function useAppController() {
       setPhoto(opened.photo);
       setImportMs(opened.photo.elapsedMs);
       if (opened.reference) setReference(opened.reference);
-      setGallery(opened.gallery);
+      // Opening a single photo must not wipe the history: prepend it instead.
+      setGallery((current) => mergeRecentPhotos(current, opened.gallery));
       setGalleryOpen(false);
       setBatchResult(null);
       setBatchProgress(null);
@@ -299,7 +316,9 @@ export function useAppController() {
       if (result.photos.length === 0) {
         throw new Error("没有可用的照片，请检查文件夹中的 JPG / PNG / WebP / TIFF / HEIC / RAW。");
       }
-      setGallery(result.photos);
+      // A folder import joins the history (bounded), while the batch queue
+      // still receives the full 500-photo result.
+      setGallery((current) => mergeRecentPhotos(current, result.photos));
       setBatchQueue(result.photos);
       setGalleryOpen(false);
       if (result.failed > 0) {
@@ -321,6 +340,10 @@ export function useAppController() {
       try {
         await loadPhotoPreview(entry.path, refStats);
       } catch (cause) {
+        // A restored history entry may point to a file that was moved or
+        // deleted: drop it instead of leaving a dead thumbnail behind.
+        setGallery((current) => current.filter((item) => item.path !== entry.path));
+        setToast("照片无法读取（可能已被移动或删除），已从最近打开中移除。");
         reportError(cause);
       }
     },
@@ -1307,6 +1330,7 @@ export function useAppController() {
       onSplitChange: setSplit,
       onOpenPhoto: () => void handleOpenPhoto(),
       onOpenGallery: () => setGalleryOpen(true),
+      onClearRecent: clearRecentPhotos,
       onSelectPhoto: (entry: GalleryPhoto) => void handleSelectGalleryPhoto(entry),
       onPickReference: () => void handlePickReference(),
       onMatch: () => void handleMatch(),

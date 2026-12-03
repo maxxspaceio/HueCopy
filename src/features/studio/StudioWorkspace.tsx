@@ -62,6 +62,7 @@ interface StudioWorkspaceProps {
   onSplitChange: (value: number) => void;
   onOpenPhoto: () => void;
   onOpenGallery: () => void;
+  onClearRecent: () => void;
   onSelectPhoto: (entry: GalleryPhoto) => void;
   onPickReference: () => void;
   onMatch: () => void;
@@ -241,7 +242,7 @@ export default function StudioWorkspace() {
 
         <div className="project-strip">
           <div className="rail-heading">
-            <span className="palette-label">项目</span>
+            <span className="palette-label">最近打开</span>
             <span className="mono-sm muted">{gallery.length} 张</span>
           </div>
           <div className="project-grid">
@@ -250,7 +251,7 @@ export default function StudioWorkspace() {
                 key={entry.path}
                 type="button"
                 className={`project-thumb ${photo?.path === entry.path ? "is-active" : ""}`}
-                title={entry.name}
+                title={`${entry.name} · 点击切换`}
                 onClick={() => props.onSelectPhoto(entry)}
                 disabled={busy}
               >
@@ -267,10 +268,19 @@ export default function StudioWorkspace() {
               <MaterialIcon name="add" size={18} />
             </button>
           </div>
-          {gallery.length > 0 && (
-            <button type="button" className="btn-link" onClick={props.onOpenGallery}>
-              打开项目图库 (G)
-            </button>
+          {gallery.length > 0 ? (
+            <div className="project-actions">
+              <button type="button" className="btn-link" onClick={props.onOpenGallery}>
+                打开项目图库 (G)
+              </button>
+              <button type="button" className="btn-link" onClick={props.onClearRecent}>
+                清空记录
+              </button>
+            </div>
+          ) : (
+            <p className="body-sm muted project-empty">
+              最近打开的照片会保存在这里，重启应用后仍可一键切换。
+            </p>
           )}
         </div>
       </aside>

@@ -21,6 +21,13 @@ import {
   suggestJpegPath,
 } from "../src/lib/format";
 import { BUILT_IN_PRESETS } from "../src/lib/presets";
+import {
+  MAX_RECENT_PHOTOS,
+  RECENT_PHOTOS_KEY,
+  mergeRecentPhotos,
+  readRecentPhotos,
+  writeRecentPhotos,
+} from "../src/lib/recentPhotos";
 import { SHORTCUTS } from "../src/lib/shortcuts";
 
 interface Contract {
@@ -108,6 +115,56 @@ describe("format helpers", () => {
     expect(resolveExportBitDepth("jpg", 16)).toBe(8);
     expect(resolveExportBitDepth("png", 16)).toBe(8);
     expect(resolveExportBitDepth("jpg", 8)).toBe(8);
+  });
+});
+
+describe("recent-photos history", () => {
+  const photo = (path: string) => ({
+    path,
+    name: path.split("/").at(-1) ?? path,
+    thumb: "data:image/jpeg;base64,AAAA",
+  });
+
+  const fakeStorage = (initial: Record<string, string> = {}) => {
+    const data = new Map(Object.entries(initial));
+    return {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+      clear: () => data.clear(),
+      key: (index: number) => [...data.keys()][index] ?? null,
+      get length() {
+        return data.size;
+      },
+    } as Storage;
+  };
+
+  it("prepends new photos, de-duplicates by path and bounds the list", () => {
+    const merged = mergeRecentPhotos([photo("a"), photo("b")], [photo("b"), photo("c")]);
+    expect(merged.map((item) => item.path)).toEqual(["b", "c", "a"]);
+    const many = Array.from({ length: MAX_RECENT_PHOTOS + 10 }, (_, i) => photo(`p${i}`));
+    expect(mergeRecentPhotos([], many)).toHaveLength(MAX_RECENT_PHOTOS);
+    expect(mergeRecentPhotos([], many)[0].path).toBe("p0");
+  });
+
+  it("restores only well-formed records and ignores corrupt JSON", () => {
+    const storage = fakeStorage({
+      [RECENT_PHOTOS_KEY]: JSON.stringify([
+        photo("ok"),
+        { path: "bad", name: 42, thumb: "not-a-data-url" },
+        null,
+      ]),
+    });
+    expect(readRecentPhotos(storage).map((item) => item.path)).toEqual(["ok"]);
+    expect(readRecentPhotos(fakeStorage({ [RECENT_PHOTOS_KEY]: "{broken" }))).toEqual([]);
+  });
+
+  it("persists and clears the history", () => {
+    const storage = fakeStorage();
+    writeRecentPhotos([photo("a"), photo("b")], storage);
+    expect(readRecentPhotos(storage).map((item) => item.path)).toEqual(["a", "b"]);
+    writeRecentPhotos([], storage);
+    expect(readRecentPhotos(storage)).toEqual([]);
   });
 });
 

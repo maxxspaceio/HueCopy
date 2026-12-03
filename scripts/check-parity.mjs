@@ -581,6 +581,23 @@ check(
     smokeScript.includes("six quick presets fill the 2-column grid"),
 );
 
+// --- Recent-photos history: accumulate, persist, restore, clear. ---
+const recentPhotos = read("src/lib/recentPhotos.ts");
+check(
+  "Recent-photos history accumulates and persists instead of being overwritten",
+  recentPhotos.includes("MAX_RECENT_PHOTOS") &&
+    recentPhotos.includes("readRecentPhotos") &&
+    recentPhotos.includes("writeRecentPhotos") &&
+    controller.includes("useState<GalleryPhoto[]>(readRecentPhotos)") &&
+    controller.includes("mergeRecentPhotos(current, opened.gallery)") &&
+    controller.includes("mergeRecentPhotos(current, result.photos)") &&
+    controller.includes("clearRecentPhotos") &&
+    studio.includes("最近打开") &&
+    studio.includes("清空记录") &&
+    smokeScript.includes("recent photos are restored after reload") &&
+    smokeScript.includes("clearing the history removes persisted records"),
+);
+
 if (failures.length > 0) {
   console.error(`\n${failures.length} parity check(s) failed.`);
   process.exit(1);
