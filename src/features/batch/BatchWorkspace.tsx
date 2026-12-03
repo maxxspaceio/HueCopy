@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useAppState } from "../../state/AppContext";
 import MaterialIcon from "../../components/MaterialIcon";
 import Slider from "../../components/Slider";
-import { estimateBatchOutput, isTauri } from "../../lib/api";
+import { estimateBatchOutput } from "../../lib/api";
+import { getBackend } from "../../lib/backend";
 import type {
   BatchExportResult,
   BatchMode,
@@ -89,7 +90,7 @@ export default function BatchWorkspace() {
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const cubeDisabled = recipeMode === "adaptive" || !hasLut;
   const [estimate, setEstimate] = useState<Awaited<ReturnType<typeof estimateBatchOutput>> | null>(null);
-  const desktop = isTauri();
+  const desktop = !getBackend().isDemo;
 
   useEffect(() => {
     if (queue.length === 0 || !desktop) {

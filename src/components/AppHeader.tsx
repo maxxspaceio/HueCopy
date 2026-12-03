@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import MaterialIcon from "./MaterialIcon";
-import { isTauri } from "../lib/api";
+import { getBackend } from "../lib/backend";
 import type { Workspace } from "../lib/workspaces";
 
 interface AppHeaderProps {
@@ -45,7 +45,7 @@ export default function AppHeader({
   onCheckUpdate,
   onAbout,
 }: AppHeaderProps) {
-  const native = isTauri();
+  const native = !getBackend().isDemo;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,8 +28,10 @@ const keysTs = read("src/lib/adjustmentKeys.ts");
 const api = read("src/lib/api.ts");
 const app = read("src/App.tsx");
 const suggestRs = read("crates/oc-core/src/suggest.rs");
+const controller = read("src/state/useAppController.ts");
+const backend = read("src/lib/backend.ts");
 
-console.log("Pipeline parity check");
+console.log("Pipeline & architecture parity check");
 
 check("TS imports the shared JSON", ts.includes("../../pipeline-contract.json"));
 check(
@@ -162,6 +164,51 @@ check(
   "No unchecked string index into adjustments",
   !app.includes("as unknown as Record<string, number>") &&
     !app.includes("[key as NumericKey]"),
+);
+
+// --- Backend adapter: environment detection must have exactly one home. ---
+function sourceFiles(dir, acc = []) {
+  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+    const relative = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) sourceFiles(relative, acc);
+    else if (/\.(ts|tsx)$/.test(entry.name)) acc.push(relative);
+  }
+  return acc;
+}
+
+// api.ts only declares isTauri(); every real call site must be the adapter.
+const isTauriCallers = sourceFiles("src").filter(
+  (file) => !file.endsWith("src/lib/api.ts") && /\bisTauri\s*\(/.test(read(file)),
+);
+check(
+  "Runtime detection lives only in the backend adapter",
+  isTauriCallers.length === 1 && isTauriCallers[0] === "src/lib/backend.ts",
+  `callers=[${isTauriCallers.join(",")}]`,
+);
+check(
+  "Both backend implementations satisfy the interface",
+  backend.includes("class TauriBackend implements HueCopyBackend") &&
+    backend.includes("class DemoBackend implements HueCopyBackend") &&
+    backend.includes("new TauriBackend() : new DemoBackend()"),
+);
+check(
+  "Controller talks only to the backend adapter",
+  controller.includes("getBackend()") &&
+    controller.includes("DemoUnsupportedError") &&
+    controller.includes("backend.startBatch(") &&
+    controller.includes("backend.exportPhoto(") &&
+    controller.includes("backend.match("),
+);
+// Strip comments so explanatory prose cannot trip the branch detector.
+const controllerCode = controller
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/\/\/[^\n]*/g, "");
+check(
+  "No demo capability branches remain in the controller",
+  !/\bif\s*\(\s*demo\s*\)/.test(controllerCode) &&
+    !controllerCode.includes("isTauri(") &&
+    !controllerCode.includes("makeDemoTarget") &&
+    !controllerCode.includes("demoMatchDelay"),
 );
 
 if (failures.length > 0) {

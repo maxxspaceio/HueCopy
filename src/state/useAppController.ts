@@ -4,39 +4,10 @@ import type { NumericKey } from "../lib/adjustmentKeys";
 import type { LibrarySelection } from "../features/library/LibraryWorkspace";
 import type { QueueStatus } from "../features/batch/BatchWorkspace";
 import {
-  batchExport,
-  cancelBatch,
-  checkUpdate,
   decodeLut,
   DEFAULT_ADJUSTMENTS,
-  deleteLook,
   encodeLut,
   errorMessage,
-  exportCube,
-  exportOclook,
-  exportPhoto,
-  exportRecipeCube,
-  importCube,
-  importFolder,
-  importImage,
-  importOclook,
-  isTauri,
-  listLooks,
-  matchColors,
-  matchWithStats,
-  onBatchProgress,
-  onGalleryProgress,
-  pickCubePath,
-  pickFolder,
-  pickImagePath,
-  pickOclookPaths,
-  pickSaveOclookPath,
-  pickSavePath,
-  renameLook,
-  saveLook,
-  setLookAlbum,
-  setLookCover,
-  suggestAdjustments,
   type Adjustments,
   type BatchExportResult,
   type BatchMode,
@@ -50,24 +21,9 @@ import {
   type MatchResult,
   type OutputColorSpace,
 } from "../lib/api";
+import { DemoUnsupportedError, getBackend } from "../lib/backend";
 import { makeCoverDataUrl } from "../lib/cover";
-import {
-  buildDemoLut,
-  cubeFromLut,
-  demoMatchDelay,
-  downloadBlob,
-  downloadText,
-  makeDemoReference,
-  makeDemoTarget,
-} from "../lib/demo";
-import {
-  ensureExtension,
-  fileName,
-  formatBytes,
-  suggestCubePath,
-  suggestJpegPath,
-  suggestPngPath,
-} from "../lib/format";
+import { fileName } from "../lib/format";
 import { identityLut } from "../lib/lut";
 import { BUILT_IN_PRESETS, type RecipePreset } from "../lib/presets";
 import type { Workspace } from "../lib/workspaces";
@@ -98,7 +54,10 @@ function delay(ms: number): Promise<void> {
 }
 
 export function useAppController() {
-  const demo = !isTauri();
+  // `getBackend()` is the only place in the app that detects the runtime.
+  // Every handler below talks to one interface, so there are no `if (demo)` branches.
+  const backend = useMemo(() => getBackend(), []);
+  const demo = backend.isDemo;
   const viewerRef = useRef<ViewerHandle | null>(null);
 
   const [workspace, setWorkspace] = useState<Workspace>("studio");
@@ -167,7 +126,18 @@ export function useAppController() {
   const setActivePresetId = useCallback((value: string | null) =>
     dispatch({ type: "update", patch: { activePresetId: value } }), []);
 
-  const demoCancelRef = useRef(false);
+  const batchCancelRef = useRef(false);
+
+  // Demo-only capabilities throw DemoUnsupportedError. Decide once here whether
+  // the message is a transient toast or a persistent error banner. Declared
+  // before every handler that uses it.
+  const reportError = useCallback((cause: unknown) => {
+    if (cause instanceof DemoUnsupportedError && cause.asToast) {
+      setToast(cause.message);
+    } else {
+      setError(errorMessage(cause));
+    }
+  }, []);
 
   const activeLook = looks.find((look) => look.id === activeLookId) ?? null;
   const activePreset =
@@ -175,25 +145,23 @@ export function useAppController() {
 
   const refreshLooks = useCallback(async () => {
     try {
-      setLooks(await listLooks());
+      setLooks(await backend.listLooks());
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     }
-  }, []);
+  }, [backend, reportError]);
 
   useEffect(() => {
-    if (!isTauri()) return;
     void refreshLooks();
   }, [refreshLooks]);
 
   useEffect(() => {
-    if (!isTauri()) return;
     let disposed = false;
     const unlisteners: Array<() => void> = [];
     const register = async () => {
       try {
-        const unlistenGallery = await onGalleryProgress(setGalleryProgress);
-        const unlistenBatch = await onBatchProgress((progress) => {
+        const unlistenGallery = await backend.onGalleryProgress(setGalleryProgress);
+        const unlistenBatch = await backend.onBatchProgress((progress) => {
           setBatchProgress(progress);
           setBatchStatuses((current) => ({
             ...current,
@@ -215,7 +183,7 @@ export function useAppController() {
       disposed = true;
       unlisteners.forEach((unlisten) => unlisten());
     };
-  }, []);
+  }, [backend]);
 
   useEffect(() => {
     if (!toast) return;
@@ -232,14 +200,14 @@ export function useAppController() {
     setLut(decodeLut(result.lutB64));
     setLutSize(result.lutSize);
     setMatchMs(result.elapsedMs);
-    setRefStats(result.refStats);
+    setRefStats(result.refStats || null);
   }, []);
 
   const loadPhotoPreview = useCallback(
     async (path: string, stats: string | null) => {
       setBusy("import");
       try {
-        const imported = await importImage(path);
+        const imported = await backend.loadPhoto(path);
         setPhoto(imported);
         setImportMs(imported.elapsedMs);
         setBatchResult(null);
@@ -249,7 +217,7 @@ export function useAppController() {
         if (stats) {
           setLut(null);
           setMatchMs(null);
-          applyMatchResult(await matchWithStats(path, stats, LUT_SIZE));
+          applyMatchResult(await backend.matchWithStats(path, stats, LUT_SIZE));
         } else {
           setLut(null);
           setMatchMs(null);
@@ -261,76 +229,53 @@ export function useAppController() {
         setBusy(null);
       }
     },
-    [applyMatchResult, clearHistory],
+    [applyMatchResult, backend, clearHistory],
   );
 
   const handleOpenPhoto = useCallback(async () => {
     setError(null);
     try {
-      if (demo) {
-        setBusy("import");
-        const target = await makeDemoTarget();
-        setPhoto(target);
-        setImportMs(target.elapsedMs);
-        if (!reference) setReference(await makeDemoReference());
-        setGallery([]);
-        setLut(null);
-        setMatchMs(null);
-        setRefStats(null);
-        setActiveLookId(null);
-        setActivePresetId(null);
-        setCompare(false);
-        clearHistory();
-        setWorkspace("studio");
-        return;
-      }
-
-      const path = await pickImagePath();
-      if (!path) return;
+      const opened = await backend.openPhoto(Boolean(reference));
+      if (!opened) return;
 
       setBusy("import");
-      const imported = await importImage(path);
-      setPhoto(imported);
-      setImportMs(imported.elapsedMs);
-      const thumb = (await makeCoverDataUrl(imported.preview, 360)) ?? imported.preview;
-      setGallery([{ path, name: fileName(path), thumb }]);
+      setPhoto(opened.photo);
+      setImportMs(opened.photo.elapsedMs);
+      if (opened.reference) setReference(opened.reference);
+      setGallery(opened.gallery);
       setGalleryOpen(false);
       setBatchResult(null);
       setBatchProgress(null);
       setBatchStatuses({});
       clearHistory();
       setWorkspace("studio");
+      setActivePresetId(null);
       if (refStats) {
         setLut(null);
         setMatchMs(null);
-        applyMatchResult(await matchWithStats(path, refStats, LUT_SIZE));
+        applyMatchResult(await backend.matchWithStats(opened.photo.path, refStats, LUT_SIZE));
       } else {
         setLut(null);
         setMatchMs(null);
+        setRefStats(null);
         setCompare(false);
         setActiveLookId(null);
       }
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
     }
-  }, [applyMatchResult, clearHistory, demo, refStats, reference]);
+  }, [applyMatchResult, backend, clearHistory, refStats, reference, reportError]);
 
   const handleImportFolder = useCallback(async () => {
     setError(null);
-    if (demo) {
-      setToast("示例模式不支持文件夹导入，请在桌面应用中操作。");
-      return;
-    }
-    const folder = await pickFolder("选择照片文件夹");
-    if (!folder) return;
-
     setBusy("gallery");
     setGalleryProgress(null);
     setBatchResult(null);
     try {
-      const result = await importFolder(folder);
+      const result = await backend.importFolder();
+      if (!result) return;
       if (result.photos.length === 0) {
         throw new Error("没有可用的照片，请检查文件夹中的 JPG / PNG / WebP / TIFF / HEIC / RAW。");
       }
@@ -342,12 +287,12 @@ export function useAppController() {
       }
       await loadPhotoPreview(result.photos[0].path, refStats);
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
       setGalleryProgress(null);
     }
-  }, [loadPhotoPreview, refStats]);
+  }, [backend, loadPhotoPreview, refStats, reportError]);
 
   const handleSelectGalleryPhoto = useCallback(
     async (entry: GalleryPhoto) => {
@@ -356,33 +301,18 @@ export function useAppController() {
       try {
         await loadPhotoPreview(entry.path, refStats);
       } catch (cause) {
-        setError(errorMessage(cause));
+        reportError(cause);
       }
     },
-    [busy, loadPhotoPreview, photo?.path, refStats],
+    [busy, loadPhotoPreview, photo?.path, refStats, reportError],
   );
 
   const handlePickReference = useCallback(async () => {
     setError(null);
     try {
-      if (demo) {
-        setBusy("reference");
-        const nextReference = await makeDemoReference();
-        setReference(nextReference);
-        setLut(null);
-        setMatchMs(null);
-        setRefStats(null);
-        setActiveLookId(null);
-        setActivePresetId(null);
-        setCompare(false);
-        return;
-      }
-
-      const path = await pickImagePath();
-      if (!path) return;
-
+      const nextReference = await backend.pickReference();
+      if (!nextReference) return;
       setBusy("reference");
-      const nextReference = await importImage(path);
       setReference(nextReference);
       setLut(null);
       setMatchMs(null);
@@ -391,11 +321,11 @@ export function useAppController() {
       setActivePresetId(null);
       setCompare(false);
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
     }
-  }, [demo]);
+  }, [backend, reportError]);
 
   const handleMatch = useCallback(async () => {
     if (!photo || !reference) {
@@ -407,27 +337,18 @@ export function useAppController() {
     beginHistory();
     setBusy("match");
     try {
-      if (demo) {
-        const elapsed = await demoMatchDelay();
-        setLut(buildDemoLut(LUT_SIZE));
-        setLutSize(LUT_SIZE);
-        setMatchMs(elapsed);
-        setRefStats(null);
-      } else {
-        const result = await matchColors(reference.path, photo.path, LUT_SIZE);
-        applyMatchResult(result);
-      }
+      applyMatchResult(await backend.match(reference.path, photo.path, LUT_SIZE));
       setActiveLookId(null);
       setActivePresetId(null);
       setCompare(true);
       setSplit(0.5);
       setWorkspace("studio");
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
     }
-  }, [applyMatchResult, beginHistory, demo, photo, reference]);
+  }, [applyMatchResult, backend, beginHistory, photo, reference, reportError]);
 
   const applyPresetState = useCallback(
     (preset: RecipePreset) => {
@@ -466,14 +387,10 @@ export function useAppController() {
         return false;
       }
       setError(null);
-      if (demo) {
-        setError("示例模式无法读取本地 Look。");
-        return false;
-      }
       beginHistory();
       setBusy("match");
       try {
-        const result = await matchWithStats(photo.path, look.refStats, LUT_SIZE);
+        const result = await backend.matchWithStats(photo.path, look.refStats, LUT_SIZE);
         applyMatchResult(result);
         setStrength(look.strength);
         setAdjustments(cloneAdjustments({ ...neutralAdjustments(), ...look.adjustments }));
@@ -483,13 +400,13 @@ export function useAppController() {
         setSplit(0.5);
         return true;
       } catch (cause) {
-        setError(errorMessage(cause));
+        reportError(cause);
         return false;
       } finally {
         setBusy(null);
       }
     },
-    [applyMatchResult, beginHistory, demo, photo],
+    [applyMatchResult, backend, beginHistory, photo, reportError],
   );
 
   const handleApplyLook = useCallback(
@@ -505,10 +422,6 @@ export function useAppController() {
 
   const handleSaveLook = useCallback(
     async (name: string): Promise<boolean> => {
-      if (demo) {
-        setToast("示例模式无法写入本地 Look 库。");
-        return false;
-      }
       if (!refStats || !reference) {
         setError("请先匹配色彩，再保存 Look。");
         return false;
@@ -517,7 +430,7 @@ export function useAppController() {
       setBusy("look");
       try {
         const cover = await makeCoverDataUrl(reference.preview, 168);
-        const saved = await saveLook({
+        const saved = await backend.saveLook({
           name,
           refPath: reference.path,
           refStats,
@@ -533,13 +446,13 @@ export function useAppController() {
         setToast(`已保存 Look：${saved.name}`);
         return true;
       } catch (cause) {
-        setError(errorMessage(cause));
+        reportError(cause);
         return false;
       } finally {
         setBusy(null);
       }
     },
-    [adjustments, demo, refStats, reference, refreshLooks, strength],
+    [adjustments, backend, refStats, reference, refreshLooks, reportError, strength],
   );
 
   const handleUpdateLook = useCallback(
@@ -548,21 +461,21 @@ export function useAppController() {
         const trimmedName = name.trim();
         const trimmedAlbum = album.trim();
         if (trimmedName && trimmedName !== look.name) {
-          await renameLook(look.id, trimmedName);
+          await backend.renameLook(look.id, trimmedName);
         }
         if (trimmedAlbum !== look.album) {
-          await setLookAlbum(look.id, trimmedAlbum);
+          await backend.setLookAlbum(look.id, trimmedAlbum);
         }
         if (clearCover && look.cover) {
-          await setLookCover(look.id, null);
+          await backend.setLookCover(look.id, null);
         }
         await refreshLooks();
         setToast(`已更新 Look：${trimmedName || look.name}`);
       } catch (cause) {
-        setError(errorMessage(cause));
+        reportError(cause);
       }
     },
-    [refreshLooks],
+    [backend, refreshLooks, reportError],
   );
 
   const handleUsePhotoCover = useCallback(
@@ -574,20 +487,20 @@ export function useAppController() {
       try {
         const cover = await makeCoverDataUrl(photo.preview, 168);
         if (!cover) throw new Error("无法读取当前照片预览");
-        await setLookCover(look.id, cover);
+        await backend.setLookCover(look.id, cover);
         await refreshLooks();
         setToast(`已更新封面：${look.name}`);
       } catch (cause) {
-        setError(errorMessage(cause));
+        reportError(cause);
       }
     },
-    [photo, refreshLooks],
+    [backend, photo, refreshLooks, reportError],
   );
 
   const handleDeleteLook = useCallback(
     async (look: LookItem) => {
       try {
-        await deleteLook(look.id);
+        await backend.deleteLook(look.id);
         if (activeLookId === look.id) setActiveLookId(null);
         if (librarySelection?.kind === "look" && librarySelection.id === look.id) {
           setLibrarySelection({ kind: "preset", id: BUILT_IN_PRESETS[0]?.id ?? "neon-night" });
@@ -595,18 +508,18 @@ export function useAppController() {
         await refreshLooks();
         setToast(`已删除 Look：${look.name}`);
       } catch (cause) {
-        setError(errorMessage(cause));
+        reportError(cause);
       }
     },
-    [activeLookId, librarySelection, refreshLooks],
+    [activeLookId, backend, librarySelection, refreshLooks, reportError],
   );
 
   const handleCheckUpdate = useCallback(async () => {
-    if (!isTauri() || busy !== null) return;
+    if (busy !== null) return;
     setError(null);
     setBusy("update");
     try {
-      const status = await checkUpdate();
+      const status = await backend.checkUpdate();
       if (!status.configured) {
         setToast("未配置更新源：在 update.json 中填写 manifestUrl");
       } else if (status.updateAvailable) {
@@ -615,16 +528,16 @@ export function useAppController() {
         setToast(`已是最新版本 ${status.currentVersion}`);
       }
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
     }
-  }, [busy]);
+  }, [backend, busy, reportError]);
 
   const handlePickBatchOutput = useCallback(async () => {
-    const dir = await pickFolder("选择批量输出文件夹", batchOutputDir ?? undefined);
+    const dir = await backend.pickOutputDir(batchOutputDir ?? undefined);
     if (dir) setBatchOutputDir(dir);
-  }, [batchOutputDir]);
+  }, [backend, batchOutputDir]);
 
   const currentQueueEntry = useMemo((): GalleryPhoto | null => {
     if (!photo) return null;
@@ -664,70 +577,42 @@ export function useAppController() {
     setBatchProgress(null);
     setBatchResult(null);
     setBatchStatuses({});
-    demoCancelRef.current = false;
+    batchCancelRef.current = false;
 
     const mode: BatchMode = refStats ? "adaptive" : "fixed";
     const fixedLut = mode === "fixed" ? (lut ?? identityLut(lutSize)) : null;
     const cube = mode === "fixed" && batchIncludeCube && Boolean(lut);
 
-    if (demo) {
-      setBusy("batch");
-      const total = batchQueue.length;
-      const started = performance.now();
-      let exported = 0;
-      let canceled = false;
-      for (let index = 0; index < batchQueue.length; index += 1) {
-        if (demoCancelRef.current) {
-          canceled = true;
-          break;
-        }
-        await delay(140);
-        const entry = batchQueue[index];
-        exported += 1;
-        setBatchStatuses((current) => ({
-          ...current,
-          [entry.path]: { ok: true, error: null },
-        }));
-        setBatchProgress({
-          done: index + 1,
-          total,
-          path: entry.path,
-          name: entry.name,
-          ok: true,
-          error: null,
-        });
-      }
-      setBatchResult({
-        exported,
-        failed: 0,
-        canceled,
-        outputDir: batchOutputDir ?? "浏览器下载 / HueCopy-output",
-        elapsedMs: Math.round(performance.now() - started),
-        errors: [],
-      });
-      setBusy(null);
-      setBatchProgress(null);
-      setToast(canceled ? `示例批量已取消：${exported} 张` : `示例批量完成：${exported} 张`);
-      return;
-    }
-
     setBusy("batch");
     try {
-      const result = await batchExport({
-        photoPaths: batchQueue.map((entry) => entry.path),
+      const result = await backend.startBatch({
+        request: {
+          photoPaths: batchQueue.map((entry) => entry.path),
+          outputDir: batchOutputDir,
+          mode,
+          refStats: mode === "adaptive" ? refStats : null,
+          lutB64: mode === "fixed" && fixedLut ? encodeLut(fixedLut) : null,
+          lutSize,
+          strength,
+          format: batchFormat,
+          quality: batchQuality,
+          colorSpace: batchColorSpace,
+          bitDepth: batchBitDepth,
+          naming: batchNaming,
+          includeCube: cube,
+          adjustments,
+        },
+        queue: batchQueue,
         outputDir: batchOutputDir,
-        mode,
-        refStats: mode === "adaptive" ? refStats : null,
-        lutB64: mode === "fixed" && fixedLut ? encodeLut(fixedLut) : null,
-        lutSize,
-        strength,
-        format: batchFormat,
-        quality: batchQuality,
-        colorSpace: batchColorSpace,
-        bitDepth: batchBitDepth,
-        naming: batchNaming,
-        includeCube: cube,
-        adjustments,
+        onProgress: (progress: BatchProgress) => {
+          setBatchProgress(progress);
+          setBatchStatuses((current) => ({
+            ...current,
+            [progress.path]: { ok: progress.ok, error: progress.error },
+          }));
+        },
+        isCanceled: () => batchCancelRef.current,
+        wait: delay,
       });
       setBatchResult(result);
       setToast(
@@ -738,15 +623,16 @@ export function useAppController() {
             }`,
       );
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
       setBatchProgress(null);
     }
   }, [
     adjustments,
-    batchColorSpace,
+    backend,
     batchBitDepth,
+    batchColorSpace,
     batchFormat,
     batchIncludeCube,
     batchNaming,
@@ -756,18 +642,18 @@ export function useAppController() {
     lut,
     lutSize,
     refStats,
+    reportError,
     strength,
   ]);
 
   const handleCancelBatch = useCallback(async () => {
-    demoCancelRef.current = true;
-    if (demo) return;
+    batchCancelRef.current = true;
     try {
-      await cancelBatch();
+      await backend.cancelBatch();
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     }
-  }, [demo]);
+  }, [backend, reportError]);
 
   const handleExport = useCallback(async () => {
     if (!photo) {
@@ -776,89 +662,47 @@ export function useAppController() {
     }
 
     setError(null);
-    const mime = exportFormat === "png" ? "image/png" : "image/jpeg";
-    const extension = exportFormat === "png" ? ".png" : exportFormat === "tiff" ? ".tiff" : ".jpg";
+    setBusy("export");
     try {
-      if (demo) {
-        if (exportFormat === "tiff" || exportColorSpace !== "srgb") {
-          setError("TIFF 与 Display P3 导出请在桌面应用中使用。");
-          return;
-        }
-        setBusy("export");
-        const blob = await viewerRef.current?.toBlob(
-          mime,
-          exportFormat === "png" ? undefined : exportQuality / 100,
-        );
-        if (!blob) throw new Error("预览尚未就绪，无法导出。");
-        const name = `huecopy-demo${extension}`;
-        downloadBlob(blob, name);
-        setToast(`示例成片已下载：${name}`);
-        return;
-      }
-
-      const defaultPath =
-        exportFormat === "png"
-          ? suggestPngPath(photo.path)
-          : exportFormat === "tiff"
-            ? suggestPngPath(photo.path).replace(/\.png$/i, ".tiff")
-            : suggestJpegPath(photo.path);
-      const outputPath = await pickSavePath(
-        defaultPath,
-        exportFormat === "png" ? "PNG 图片" : exportFormat === "tiff" ? "TIFF 图片" : "JPEG 图片",
-        extension,
-      );
-      if (!outputPath) return;
-
-      const finalPath = ensureExtension(
-        outputPath,
-        extension,
-      );
-      const activeLut = lut ?? identityLut(lutSize);
-      setBusy("export");
-      const result = await exportPhoto({
+      const message = await backend.exportPhoto({
         photoPath: photo.path,
-        outputPath: finalPath,
-        lutB64: encodeLut(activeLut),
-        lutSize,
-        strength,
-        quality: exportFormat === "jpg" ? exportQuality : undefined,
         format: exportFormat,
         colorSpace: exportColorSpace,
         bitDepth: exportBitDepth,
+        quality: exportQuality,
+        lut: lut ?? identityLut(lutSize),
+        lutSize,
+        strength,
         adjustments,
+        getPreviewBlob: (type, quality) =>
+          viewerRef.current?.toBlob(type, quality) ?? Promise.resolve(null),
       });
-      setToast(
-        `已导出：${fileName(result.outputPath)} · ${formatBytes(result.bytes)}`,
-      );
+      if (message) setToast(message);
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
     }
   }, [
     adjustments,
-    demo,
-    exportColorSpace,
+    backend,
     exportBitDepth,
+    exportColorSpace,
     exportFormat,
     exportQuality,
     lut,
     lutSize,
     photo,
+    reportError,
     strength,
   ]);
 
   const handleImportCube = useCallback(async () => {
-    if (demo) {
-      setToast("示例模式不支持导入 .cube，请在桌面应用中操作。");
-      return;
-    }
     setError(null);
-    const path = await pickCubePath();
-    if (!path) return;
     setBusy("cube");
     try {
-      const result = await importCube(path);
+      const result = await backend.importCube();
+      if (!result) return;
       beginHistory();
       setLut(decodeLut(result.lutB64));
       setLutSize(result.lutSize);
@@ -867,13 +711,13 @@ export function useAppController() {
       setActiveLookId(null);
       setActivePresetId(null);
       setCompare(true);
-      setToast(`已导入 LUT：${fileName(path)} · ${result.lutSize}³`);
+      setToast(`已导入 LUT：${fileName(result.path)} · ${result.lutSize}³`);
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
     }
-  }, [beginHistory, demo]);
+  }, [backend, beginHistory, reportError]);
 
   const handleExportCube = useCallback(async () => {
     if (!lut) {
@@ -882,38 +726,20 @@ export function useAppController() {
     }
 
     setError(null);
+    setBusy("cube");
     try {
-      if (demo) {
-        setBusy("cube");
-        downloadText(cubeFromLut(lut, lutSize), "huecopy-look.cube");
-        setToast("示例 .cube 已下载。");
-        return;
-      }
-
-      const basePath = photo?.path ?? "huecopy-look.jpg";
-      const outputPath = await pickSavePath(
-        suggestCubePath(basePath),
-        "3D LUT",
-        "cube",
-      );
-      if (!outputPath) return;
-
-      setBusy("cube");
-      const finalPath = ensureExtension(outputPath, ".cube");
-      const result = await exportCube({
-        outputPath: finalPath,
-        lutB64: encodeLut(lut),
+      const message = await backend.exportCube({
+        lut,
         lutSize,
+        basePath: photo?.path ?? null,
       });
-      setToast(
-        `已导出 LUT：${fileName(result.outputPath)} · ${formatBytes(result.bytes)}`,
-      );
+      if (message) setToast(message);
     } catch (cause) {
-      setError(errorMessage(cause));
+      reportError(cause);
     } finally {
       setBusy(null);
     }
-  }, [demo, lut, lutSize, photo]);
+  }, [backend, lut, lutSize, photo, reportError]);
 
   const handleSendToBatch = useCallback(
     async (selection: Exclude<LibrarySelection, null>) => {
@@ -943,28 +769,16 @@ export function useAppController() {
       if (selection.kind === "preset") {
         const preset = BUILT_IN_PRESETS.find((item) => item.id === selection.id);
         if (!preset) return;
-        if (demo) {
-          setToast("请在桌面应用中导出配方 LUT。");
-          return;
-        }
         setError(null);
+        setBusy("cube");
         try {
-          const outputPath = await pickSavePath(
-            suggestCubePath(`${preset.id}.jpg`),
-            "3D LUT（配方近似）",
-            "cube",
-          );
-          if (!outputPath) return;
-          setBusy("cube");
-          const result = await exportRecipeCube({
-            outputPath: ensureExtension(outputPath, ".cube"),
+          const message = await backend.exportRecipeCube({
+            presetId: preset.id,
             adjustments: preset.adjustments,
           });
-          setToast(
-            `已导出 33³ 配方 LUT：${fileName(result.outputPath)} · 不含清晰度、颗粒与皮肤保护`,
-          );
+          if (message) setToast(message);
         } catch (cause) {
-          setError(errorMessage(cause));
+          reportError(cause);
         } finally {
           setBusy(null);
         }
@@ -976,60 +790,42 @@ export function useAppController() {
       }
       await handleExportCube();
     },
-    [activeLookId, demo, handleExportCube, lut],
+    [activeLookId, backend, handleExportCube, lut, reportError],
   );
 
   const handleExportOclook = useCallback(
     async (look: LookItem) => {
-      if (demo) {
-        setToast("示例模式不支持导出 .oclook，请在桌面应用中操作。");
-        return;
-      }
       setError(null);
+      setBusy("look");
       try {
-        const stem =
-          (look.name || "look").replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").trim() || "look";
-        const chosen = await pickSaveOclookPath(ensureExtension(stem, ".oclook"));
-        if (!chosen) return;
-        const outputPath = ensureExtension(chosen, ".oclook");
-        setBusy("look");
-        await exportOclook(look.id, outputPath);
-        setToast(`已导出 .oclook：${fileName(outputPath)}`);
+        const message = await backend.exportOclook(look);
+        if (message) setToast(message);
       } catch (cause) {
-        setError(errorMessage(cause));
+        reportError(cause);
       } finally {
         setBusy(null);
       }
     },
-    [demo],
+    [backend, reportError],
   );
 
   const handleImportOclook = useCallback(async () => {
-    if (demo) {
-      setToast("示例模式不支持导入 .oclook，请在桌面应用中操作。");
-      return;
-    }
     setError(null);
-    const paths = await pickOclookPaths();
-    if (paths.length === 0) return;
     setBusy("look");
-    let imported = 0;
     try {
-      for (const path of paths) {
-        await importOclook(path);
-        imported += 1;
-      }
+      const imported = await backend.importOclook();
       await refreshLooks();
       setToast(
         imported === 1 ? "已导入 1 个 Look 到配方库" : `已导入 ${imported} 个 Look 到配方库`,
       );
     } catch (cause) {
-      setError(errorMessage(cause));
-      if (imported > 0) void refreshLooks();
+      reportError(cause);
+      // A partially completed import may still have written some looks.
+      void refreshLooks();
     } finally {
       setBusy(null);
     }
-  }, [demo, refreshLooks]);
+  }, [backend, refreshLooks, reportError]);
 
   const handleAdjust = useCallback((key: NumericKey, value: number) => {
     setAdjustments((current) => ({ ...current, [key]: value }));
@@ -1089,20 +885,15 @@ export function useAppController() {
 
   const handleGenerateSuggestions = useCallback(async () => {
     if (!photo) return;
-    if (demo) {
-      setError("AI 调色建议仅桌面版可用。");
-      return;
-    }
     setSuggesting(true);
     try {
-      const result = await suggestAdjustments(photo.path);
-      setSuggestions(result);
+      setSuggestions(await backend.suggestAdjustments(photo.path));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      reportError(err);
     } finally {
       setSuggesting(false);
     }
-  }, [demo, photo]);
+  }, [backend, photo, reportError]);
 
   const handleApplySuggestion = useCallback(
     (key: NumericKey, value: number) => {
@@ -1422,7 +1213,7 @@ export function useAppController() {
     setRefStats,
     setActiveLookId,
     setActivePresetId,
-    demoCancelRef,
+    batchCancelRef,
     activeLook,
     refreshLooks,
     beginHistory,
