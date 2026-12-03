@@ -49,6 +49,7 @@ const designSystem = read("docs/stitch_ui/huecopy_design_system.md");
 const styles = read("src/styles.css");
 const shortcutsTs = read("src/lib/shortcuts.ts");
 const helpDialog = read("src/components/ShortcutHelpDialog.tsx");
+const viewer = read("src/components/Viewer.tsx");
 
 const stripComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -390,6 +391,22 @@ check(
     readmeActions.length === 14 &&
     shortcutActions.every((action) => readmeActions.includes(action)),
   `readme=${readmeActions.length} ts=${shortcutActions.length}`,
+);
+
+// --- Viewer zoom & pan. ---
+const fitBlock = stripComments(viewer).match(/const fitScale =[\s\S]*?: null;/)?.[0] ?? "";
+check(
+  "Viewer offers fit / 100% / 200% zoom with drag panning and a live readout",
+  viewer.includes('export type ZoomMode = "fit" | "100" | "200"') &&
+    viewer.includes("setZoomMode") &&
+    viewer.includes("maxPanX") &&
+    viewer.includes("panningRef") &&
+    viewer.includes("zoom-readout") &&
+    fitBlock.length > 0 &&
+    !/\b1\s*,/.test(fitBlock) &&
+    styles.includes(".viewer-zoom-controls") &&
+    styles.includes("overflow: hidden") &&
+    studio.includes("onZoomChange"),
 );
 
 if (failures.length > 0) {

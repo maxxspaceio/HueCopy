@@ -19,6 +19,14 @@ export interface ViewerHandle {
   samplePixels: (maxEdge?: number, forceGraded?: boolean) => ImageData | null;
 }
 
+/** fit = fill the stage; 100 / 200 = preview-pixel magnification. */
+export type ZoomMode = "fit" | "100" | "200";
+
+export interface ZoomInfo {
+  scale: number;
+  mode: ZoomMode;
+}
+
 interface ViewerProps {
   image: ImportedImage | null;
   lut: Uint8Array | null;
@@ -34,7 +42,14 @@ interface ViewerProps {
   demo: boolean;
   maxWidth?: number;
   onFitScale?: (scale: number) => void;
+  onZoomChange?: (info: ZoomInfo) => void;
 }
+
+const ZOOM_MODES: Array<{ id: ZoomMode; label: string; title: string }> = [
+  { id: "fit", label: "适应", title: "适应窗口" },
+  { id: "100", label: "100%", title: "以预览像素 1:1 查看" },
+  { id: "200", label: "200%", title: "放大到 200% 检视细节" },
+];
 
 const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   {
@@ -52,6 +67,7 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     demo,
     maxWidth,
     onFitScale,
+    onZoomChange,
   },
   ref,
 ) {
@@ -61,14 +77,27 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const draggingRef = useRef(false);
   const holdTimerRef = useRef<number | null>(null);
   const holdingRef = useRef(false);
+  const panningRef = useRef(false);
+  const panStartRef = useRef<{
+    x: number;
+    y: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const onFitScaleRef = useRef(onFitScale);
   onFitScaleRef.current = onFitScale;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+
   const [epoch, setEpoch] = useState(0);
   const [holdingCompare, setHoldingCompare] = useState(false);
   const isComparing = compare || holdingCompare;
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const [zoomMode, setZoomMode] = useState<ZoomMode>("fit");
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [panning, setPanning] = useState(false);
 
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -96,27 +125,69 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
     return () => observer.disconnect();
   }, []);
 
-  const scale =
-    image && image.previewWidth > 0 && image.previewHeight > 0 && stageSize.width > 0 && stageSize.height > 0
+  // Fit is allowed to magnify as well as shrink — no `Math.min(..., 1)` cap.
+  const fitScale =
+    image &&
+    image.previewWidth > 0 &&
+    image.previewHeight > 0 &&
+    stageSize.width > 0 &&
+    stageSize.height > 0
       ? Math.min(
-          Math.min(stageSize.width, maxWidth ?? stageSize.width) / image.previewWidth,
+          Math.min(stageSize.width, maxWidth ?? stageSize.width) /
+            image.previewWidth,
           stageSize.height / image.previewHeight,
-          1,
         )
       : null;
 
+  const effectiveScale =
+    fitScale === null
+      ? null
+      : zoomMode === "fit"
+        ? fitScale
+        : zoomMode === "100"
+          ? 1
+          : 2;
+
   const fit =
-    image && scale !== null
+    image && effectiveScale !== null
       ? {
-          width: Math.max(1, image.previewWidth * scale),
-          height: Math.max(1, image.previewHeight * scale),
+          width: Math.max(1, image.previewWidth * effectiveScale),
+          height: Math.max(1, image.previewHeight * effectiveScale),
         }
       : null;
 
+  const maxPanX =
+    fit && stageSize.width > 0
+      ? Math.max(0, (fit.width - stageSize.width) / 2)
+      : 0;
+  const maxPanY =
+    fit && stageSize.height > 0
+      ? Math.max(0, (fit.height - stageSize.height) / 2)
+      : 0;
+  const canPan = maxPanX > 0.5 || maxPanY > 0.5;
+
+  const clampPan = (x: number, y: number) => ({
+    x: Math.min(maxPanX, Math.max(-maxPanX, x)),
+    y: Math.min(maxPanY, Math.max(-maxPanY, y)),
+  });
+
   useEffect(() => {
-    if (scale === null) return;
-    onFitScaleRef.current?.(scale);
-  }, [scale]);
+    if (fitScale === null) return;
+    onFitScaleRef.current?.(fitScale);
+  }, [fitScale]);
+
+  useEffect(() => {
+    if (effectiveScale === null) return;
+    onZoomChangeRef.current?.({ scale: effectiveScale, mode: zoomMode });
+  }, [effectiveScale, zoomMode]);
+
+  // Re-clamp when the zoom level, photo or stage size changes.
+  useEffect(() => {
+    setPan((current) => ({
+      x: Math.min(maxPanX, Math.max(-maxPanX, current.x)),
+      y: Math.min(maxPanY, Math.max(-maxPanY, current.y)),
+    }));
+  }, [maxPanX, maxPanY, image?.path]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -200,26 +271,61 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!image || event.button !== 0) return;
     stopHold();
-    if (!isComparing) {
-      holdTimerRef.current = window.setTimeout(() => {
-        holdingRef.current = true;
-        setHoldingCompare(true);
-      }, 220);
-    }
+
     if (isComparing) {
       draggingRef.current = true;
       event.currentTarget.setPointerCapture(event.pointerId);
       updateSplit(event.clientX);
+      return;
     }
+
+    // When the image overflows the stage, dragging pans instead of starting
+    // the hold-to-compare timer. Space still works as the compare shortcut.
+    if (canPan) {
+      panStartRef.current = {
+        x: event.clientX,
+        y: event.clientY,
+        panX: pan.x,
+        panY: pan.y,
+      };
+      panningRef.current = true;
+      setPanning(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
+
+    holdTimerRef.current = window.setTimeout(() => {
+      holdingRef.current = true;
+      setHoldingCompare(true);
+    }, 220);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current) return;
-    updateSplit(event.clientX);
+    if (draggingRef.current) {
+      updateSplit(event.clientX);
+      return;
+    }
+    if (!panningRef.current || !panStartRef.current) return;
+    const start = panStartRef.current;
+    setPan(
+      clampPan(
+        start.panX + (event.clientX - start.x),
+        start.panY + (event.clientY - start.y),
+      ),
+    );
   };
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     stopHold();
+    if (panningRef.current) {
+      panningRef.current = false;
+      panStartRef.current = null;
+      setPanning(false);
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      return;
+    }
     if (!draggingRef.current) return;
     draggingRef.current = false;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -236,7 +342,17 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
           }`}
           style={
             fit
-              ? { width: `${fit.width}px`, height: `${fit.height}px` }
+              ? {
+                  width: `${fit.width}px`,
+                  height: `${fit.height}px`,
+                  transform: `translate(${pan.x}px, ${pan.y}px)`,
+                  cursor:
+                    !isComparing && canPan
+                      ? panning
+                        ? "grabbing"
+                        : "grab"
+                      : undefined,
+                }
               : { display: image ? undefined : "none" }
           }
           onPointerDown={handlePointerDown}
@@ -263,6 +379,37 @@ const Viewer = forwardRef<ViewerHandle, ViewerProps>(function Viewer(
             </>
           )}
         </div>
+
+        {image && (
+          <div className="viewer-zoom-controls" role="group" aria-label="预览缩放">
+            {ZOOM_MODES.map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                className={`zoom-btn ${zoomMode === mode.id ? "is-active" : ""}`}
+                aria-pressed={zoomMode === mode.id}
+                title={mode.title}
+                onClick={() => setZoomMode(mode.id)}
+              >
+                {mode.label}
+              </button>
+            ))}
+            <span className="zoom-readout" aria-live="polite">
+              {Math.round((effectiveScale ?? 1) * 100)}%
+            </span>
+            {canPan && (
+              <button
+                type="button"
+                className="zoom-btn zoom-reset"
+                title="重置平移"
+                aria-label="重置平移"
+                onClick={() => setPan({ x: 0, y: 0 })}
+              >
+                <MaterialIcon name="center_focus_strong" size={14} />
+              </button>
+            )}
+          </div>
+        )}
 
         {!image && (
           <div className="viewer-empty">

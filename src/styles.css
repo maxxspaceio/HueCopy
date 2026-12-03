@@ -1012,6 +1012,8 @@ img {
   align-items: center;
   justify-content: center;
   padding: 4px;
+  position: relative;
+  overflow: hidden;
 }
 
 .canvas-shell {
@@ -3359,4 +3361,56 @@ textarea,
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;
+}
+
+/* --- Viewer zoom & pan --------------------------------------------------- */
+.viewer-zoom-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius);
+  background: rgba(11, 14, 19, 0.88);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.zoom-btn {
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.zoom-btn:hover {
+  background: var(--surface-high);
+  color: var(--on-surface);
+}
+
+.zoom-btn.is-active {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.zoom-btn.zoom-reset {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 6px;
+}
+
+.zoom-readout {
+  min-width: 48px;
+  padding: 0 6px;
+  text-align: center;
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }

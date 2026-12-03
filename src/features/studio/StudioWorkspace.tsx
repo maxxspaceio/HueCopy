@@ -117,7 +117,7 @@ export default function StudioWorkspace() {
     viewerRef,
   } = props;
   const [tab, setTab] = useState(0);
-  const [zoom, setZoom] = useState(0);
+  const [zoomLabel, setZoomLabel] = useState("适应");
   const palette = usePalette(reference?.preview, 5);
   const quickPresets = QUICK_IDS.map((id) =>
     presetList.find((item) => item.id === id),
@@ -313,7 +313,7 @@ export default function StudioWorkspace() {
               <MaterialIcon name="palette" size={15} />
               色轮/曲线
             </button>
-            <span className="zoom-pill">{zoom > 0 ? `${Math.round(zoom * 100)}%` : "适应"}</span>
+            <span className="zoom-pill" aria-live="polite">{zoomLabel}</span>
           </div>
         </div>
 
@@ -332,10 +332,12 @@ export default function StudioWorkspace() {
             onError={props.onError}
             busyLabel={busyLabel}
             demo={demo}
-            onFitScale={(scale) => {
-              setZoom(scale);
-              props.onFitScale(scale);
-            }}
+            onFitScale={props.onFitScale}
+            onZoomChange={({ scale, mode }) =>
+              setZoomLabel(
+                mode === "fit" ? `适应 ${Math.round(scale * 100)}%` : `${mode}%`,
+              )
+            }
           />
         </div>
 
