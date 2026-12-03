@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAppState } from "../../state/AppContext";
+import { usePixelSample } from "../../state/SampleContext";
 import type { RefObject } from "react";
 import Histogram from "../../components/Histogram";
 import MaterialIcon from "../../components/MaterialIcon";
@@ -39,7 +40,6 @@ interface StudioWorkspaceProps {
   exportQuality: number;
   exportColorSpace: OutputColorSpace;
   exportBitDepth: 8 | 16;
-  sample: ImageData | null;
   matchMs: number | null;
   importMs: number | null;
   canUndo: boolean;
@@ -86,6 +86,9 @@ const QUICK_IDS = ["neon-night", "portra-400", "classic-neg", "cinestill-800t"];
 
 export default function StudioWorkspace() {
   const props: StudioWorkspaceProps = useAppState().studio;
+  // Subscribe to the pixel sample here, not through the app-wide context: a
+  // scope tick must not re-render the shell or the other workspaces.
+  const sample = usePixelSample();
   const {
     demo,
     photo,
@@ -103,7 +106,6 @@ export default function StudioWorkspace() {
     exportQuality,
     exportColorSpace,
     exportBitDepth,
-    sample,
     matchMs,
     importMs,
     canUndo,

@@ -30,6 +30,14 @@ const app = read("src/App.tsx");
 const suggestRs = read("crates/oc-core/src/suggest.rs");
 const controller = read("src/state/useAppController.ts");
 const backend = read("src/lib/backend.ts");
+const sampleContext = read("src/state/SampleContext.tsx");
+const shell = read("src/AppShell.tsx");
+const studio = read("src/features/studio/StudioWorkspace.tsx");
+const color = read("src/features/color/ColorWorkspace.tsx");
+
+const stripComments = (source) =>
+  source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+const controllerCode = stripComments(controller);
 
 console.log("Pipeline & architecture parity check");
 
@@ -200,15 +208,39 @@ check(
     controller.includes("backend.match("),
 );
 // Strip comments so explanatory prose cannot trip the branch detector.
-const controllerCode = controller
-  .replace(/\/\*[\s\S]*?\*\//g, "")
-  .replace(/\/\/[^\n]*/g, "");
 check(
   "No demo capability branches remain in the controller",
   !/\bif\s*\(\s*demo\s*\)/.test(controllerCode) &&
     !controllerCode.includes("isTauri(") &&
     !controllerCode.includes("makeDemoTarget") &&
     !controllerCode.includes("demoMatchDelay"),
+);
+
+// --- Sampling & shortcuts: no periodic setState, no listener churn. ---
+check(
+  "No periodic pixel polling remains",
+  !controllerCode.includes("setInterval") &&
+    !controllerCode.includes("samplePixels") &&
+    !stripComments(sampleContext).includes("setInterval"),
+);
+check(
+  "One bounded sampler lives in its own context",
+  sampleContext.includes("requestAnimationFrame") &&
+    sampleContext.includes("SETTLE_MS") &&
+    shell.includes("SampleProvider") &&
+    !controllerCode.includes("setSample"),
+);
+check(
+  "Keyboard shortcuts register once with a ref snapshot",
+  controllerCode.includes("shortcutsRef.current = shortcuts") &&
+    /addEventListener\("keydown"[\s\S]{0,3000}?\n  \}, \[\]\);/.test(controllerCode),
+);
+check(
+  "Workspaces read the pixel sample through its own context",
+  studio.includes("usePixelSample()") &&
+    color.includes("usePixelSample()") &&
+    !studio.includes("sample: ImageData | null") &&
+    !color.includes("sample: ImageData | null"),
 );
 
 if (failures.length > 0) {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAppState } from "../../state/AppContext";
+import { usePixelSample } from "../../state/SampleContext";
 import type { RefObject } from "react";
 import ColorWheel from "../../components/ColorWheel";
 import CurveEditor from "../../components/CurveEditor";
@@ -21,7 +22,6 @@ interface ColorWorkspaceProps {
   adjustments: Adjustments;
   compare: boolean;
   split: number;
-  sample: ImageData | null;
   busyLabel: string | null;
   viewerRef: RefObject<ViewerHandle | null>;
   onBack: () => void;
@@ -40,6 +40,8 @@ interface ColorWorkspaceProps {
 
 export default function ColorWorkspace() {
   const props: ColorWorkspaceProps = useAppState().color;
+  // Scopes subscribe to the pixel sample directly; see SampleContext.
+  const sample = usePixelSample();
   const {
   demo,
   photo,
@@ -49,7 +51,6 @@ export default function ColorWorkspace() {
   adjustments,
   compare,
   split,
-  sample,
   busyLabel,
   viewerRef,
   onBack,

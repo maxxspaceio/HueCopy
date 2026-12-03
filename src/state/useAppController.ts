@@ -97,8 +97,6 @@ export function useAppController() {
   const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
   const [batchResult, setBatchResult] = useState<BatchExportResult | null>(null);
   const [batchStatuses, setBatchStatuses] = useState<Record<string, QueueStatus>>({});
-  const [sample, setSample] = useState<ImageData | null>(null);
-
   // One reducer owns every editable value plus the undo/redo stacks.
   const [editor, dispatch] = useReducer(editorReducer, undefined, createInitialEditorState);
   const { adjustments, strength, lut, lutSize, refStats, activeLookId, activePresetId } = editor;
@@ -924,28 +922,43 @@ export function useAppController() {
     setSuggestions(null);
   }, [photo?.path]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const next = viewerRef.current?.samplePixels(180, true) ?? null;
-      if (next) setSample(next);
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [adjustments, lut, photo, split, strength, workspace]);
+  // Pixel sampling now lives in SampleProvider (src/state/SampleContext.tsx),
+  // so scope ticks no longer change this controller's state or context value.
 
-  useEffect(() => {
-    if (!photo) {
-      setSample(null);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      const next = viewerRef.current?.samplePixels(180, true) ?? null;
-      if (next) setSample(next);
-    }, 900);
-    return () => window.clearInterval(timer);
-  }, [photo, workspace]);
+  // The listener is registered exactly once. A ref carries the latest state
+  // and callbacks, so a slider drag or dialog toggle never re-attaches three
+  // window listeners and never reads a stale closure.
+  const shortcuts = {
+    workspace,
+    busy: busy !== null,
+    photo,
+    gallery,
+    galleryOpen,
+    activeLook,
+    refStats,
+    reference,
+    spaceCompareRef,
+    undo,
+    redo,
+    setWorkspace,
+    setCompare,
+    setStrength,
+    setGalleryOpen,
+    setSaveLookOpen,
+    beginHistory,
+    handleImportFolder,
+    handleOpenPhoto,
+    handleExport,
+    handleSelectGalleryPhoto,
+    handleMatch,
+    handleApplyLook,
+  };
+  const shortcutsRef = useRef(shortcuts);
+  shortcutsRef.current = shortcuts;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      const s = shortcutsRef.current;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -959,91 +972,91 @@ export function useAppController() {
       const modifier = event.ctrlKey || event.metaKey;
       if (modifier && event.key.toLowerCase() === "z") {
         event.preventDefault();
-        if (event.shiftKey) redo();
-        else undo();
+        if (event.shiftKey) s.redo();
+        else s.undo();
         return;
       }
       if (modifier && event.key.toLowerCase() === "y") {
         event.preventDefault();
-        redo();
+        s.redo();
         return;
       }
 
-      if (event.key === "Escape" && workspace === "color") {
+      if (event.key === "Escape" && s.workspace === "color") {
         event.preventDefault();
-        setWorkspace("studio");
+        s.setWorkspace("studio");
         return;
       }
 
-      if (busy !== null) return;
+      if (s.busy) return;
 
-      if (event.code === "Space" && photo && !galleryOpen) {
-        const target = event.target as HTMLElement | null;
+      if (event.code === "Space" && s.photo && !s.galleryOpen) {
         if (target?.matches("input, textarea, select, [contenteditable='true']")) return;
         event.preventDefault();
         if (!event.repeat) {
-          spaceCompareRef.current = true;
-          setCompare(true);
+          s.spaceCompareRef.current = true;
+          s.setCompare(true);
         }
       }
-      if (event.key.toLowerCase() === "c" && photo && !modifier && !event.altKey) {
-        setWorkspace("color");
+      if (event.key.toLowerCase() === "c" && s.photo && !modifier && !event.altKey) {
+        s.setWorkspace("color");
       }
       if (modifier && event.key.toLowerCase() === "o") {
         event.preventDefault();
-        if (event.shiftKey) void handleImportFolder();
-        else void handleOpenPhoto();
+        if (event.shiftKey) void s.handleImportFolder();
+        else void s.handleOpenPhoto();
       }
       if (modifier && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        if (activeLook) setSaveLookOpen(true);
-        else if (refStats && reference) setSaveLookOpen(true);
+        if (s.activeLook) s.setSaveLookOpen(true);
+        else if (s.refStats && s.reference) s.setSaveLookOpen(true);
       }
       if (modifier && event.key.toLowerCase() === "e") {
         event.preventDefault();
-        void handleExport();
+        void s.handleExport();
       }
       if (
         (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-        !galleryOpen &&
-        gallery.length > 1 &&
-        photo
+        !s.galleryOpen &&
+        s.gallery.length > 1 &&
+        s.photo
       ) {
-        const index = gallery.findIndex((item) => item.path === photo.path);
-        const next = gallery[index + (event.key === "ArrowRight" ? 1 : -1)];
+        const index = s.gallery.findIndex((item) => item.path === s.photo?.path);
+        const next = s.gallery[index + (event.key === "ArrowRight" ? 1 : -1)];
         if (next) {
           event.preventDefault();
-          void handleSelectGalleryPhoto(next);
+          void s.handleSelectGalleryPhoto(next);
         }
       }
       if (
         event.key.toLowerCase() === "g" &&
         !modifier &&
         !event.altKey &&
-        gallery.length > 0
+        s.gallery.length > 0
       ) {
-        setGalleryOpen(true);
+        s.setGalleryOpen(true);
       }
       if (event.key.toLowerCase() === "m" && !modifier && !event.altKey) {
-        if (photo && reference) void handleMatch();
+        if (s.photo && s.reference) void s.handleMatch();
       }
       if (event.key.toLowerCase() === "a" && !modifier && !event.altKey) {
-        if (photo && activeLook) void handleApplyLook(activeLook);
+        if (s.photo && s.activeLook) void s.handleApplyLook(s.activeLook);
       }
       if (event.key === "[") {
-        beginHistory();
-        setStrength((value) => Math.max(0, Number((value - 0.05).toFixed(2))));
+        s.beginHistory();
+        s.setStrength((value) => Math.max(0, Number((value - 0.05).toFixed(2))));
       }
       if (event.key === "]") {
-        beginHistory();
-        setStrength((value) => Math.min(1, Number((value + 0.05).toFixed(2))));
+        s.beginHistory();
+        s.setStrength((value) => Math.min(1, Number((value + 0.05).toFixed(2))));
       }
     };
 
     const releaseSpaceCompare = () => {
-      if (!spaceCompareRef.current) return;
-      spaceCompareRef.current = false;
-      setCompare(false);
+      const s = shortcutsRef.current;
+      if (!s.spaceCompareRef.current) return;
+      s.spaceCompareRef.current = false;
+      s.setCompare(false);
     };
     const handleBlur = () => releaseSpaceCompare();
     window.addEventListener("keydown", handleKeyDown);
@@ -1054,25 +1067,7 @@ export function useAppController() {
       window.removeEventListener("keyup", releaseSpaceCompare);
       window.removeEventListener("blur", handleBlur);
     };
-  }, [
-    activeLook,
-    beginHistory,
-    busy,
-    gallery,
-    galleryOpen,
-    handleApplyLook,
-    handleExport,
-    handleImportFolder,
-    handleMatch,
-    handleOpenPhoto,
-    handleSelectGalleryPhoto,
-    photo,
-    refStats,
-    reference,
-    redo,
-    undo,
-    workspace,
-  ]);
+  }, []);
 
   const busyLabel =
     busy === "import"
@@ -1195,8 +1190,6 @@ export function useAppController() {
     setBatchResult,
     batchStatuses,
     setBatchStatuses,
-    sample,
-    setSample,
     editor,
     dispatch,
     adjustments,
@@ -1282,7 +1275,6 @@ export function useAppController() {
       exportQuality,
       exportColorSpace,
       exportBitDepth,
-      sample,
       matchMs,
       importMs,
       canUndo: historyState.undo,
@@ -1333,7 +1325,6 @@ export function useAppController() {
       adjustments,
       compare,
       split,
-      sample,
       busyLabel: viewerBusyLabel,
       viewerRef,
       onBack: () => setWorkspace("studio"),
