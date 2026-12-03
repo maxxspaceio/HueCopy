@@ -1,5 +1,10 @@
 import { DEFAULT_ADJUSTMENTS } from "../lib/api";
 import type { Adjustments } from "../lib/api";
+import {
+  CLARITY_BLUR_RATIO,
+  GRAIN_AMPLITUDE,
+  GRAIN_GRID,
+} from "./contract";
 
 const VERTEX_SOURCE = `#version 300 es
 in vec2 a_position;
@@ -13,6 +18,9 @@ void main() {
 const FRAGMENT_SOURCE = `#version 300 es
 precision highp float;
 precision highp sampler3D;
+
+const float GRAIN_GRID = ${GRAIN_GRID.toFixed(1)};
+const float GRAIN_AMPLITUDE = ${GRAIN_AMPLITUDE.toFixed(3)};
 
 in vec2 v_uv;
 uniform sampler2D u_image;
@@ -184,25 +192,27 @@ float skin_weight(vec3 c) {
     * smoothstep_range(0.12, 0.35, hsv.z);
 }
 
-float grain_noise(vec2 coord) {
-  uint hash = uint(coord.x) * 374761393u
-    + uint(coord.y) * 668265263u
+float grain_cell_noise(vec2 cell) {
+  uint hash = uint(cell.x) * 374761393u
+    + uint(cell.y) * 668265263u
     + 0x9E3779B9u;
   hash = (hash ^ (hash >> 13u)) * 1274126177u;
   hash ^= hash >> 16u;
   return float(hash & 0xFFFFu) / 65535.0 - 0.5;
 }
 
-vec3 apply_grain(vec3 c) {
+vec3 apply_grain(vec3 c, vec2 uv) {
   if (u_grain <= 1e-4) {
     return c;
   }
+  vec2 cell = floor(uv * GRAIN_GRID);
   float l = luma(c);
   float mask = 1.0 - pow(2.0 * l - 1.0, 2.0);
-  float delta = grain_noise(gl_FragCoord.xy) * u_grain * 0.12 * mask;
+  float delta = grain_cell_noise(cell) * u_grain * GRAIN_AMPLITUDE * mask;
   return clamp(c + vec3(delta), 0.0, 1.0);
 }
 
+// Pipeline order (pipeline-contract.json): clarity exposure temperature tint highlights shadows contrast wheels tone curves hsl vibrance saturation lut grain
 vec3 adjust(vec3 source) {
   vec3 c = clamp(source, 0.0, 1.0);
 
@@ -250,7 +260,9 @@ vec3 adjust(vec3 source) {
 }
 
 void main() {
-  vec3 source = texture(u_image, v_uv).rgb;
+  // Keep the untouched pixel for the comparison side of the split view.
+  vec3 original = texture(u_image, v_uv).rgb;
+  vec3 source = original;
 
   if (abs(u_clarity) > 1e-4) {
     vec3 blurred = vec3(0.0);
@@ -270,10 +282,10 @@ void main() {
   vec3 graded = texture(u_lut, clamp(base, 0.0, 1.0)).rgb;
   float protection = 1.0 - u_skin * skin_weight(base);
   float effective = clamp(u_strength, 0.0, 1.0) * clamp(protection, 0.0, 1.0);
-  vec3 result = apply_grain(mix(base, graded, effective));
+  vec3 result = apply_grain(mix(base, graded, effective), v_uv);
 
   if (u_split >= 0.0) {
-    result = v_uv.x < u_split ? source : result;
+    result = v_uv.x < u_split ? original : result;
   }
 
   out_color = vec4(result, 1.0);
@@ -635,11 +647,12 @@ export class PreviewRenderer {
       Math.min(1, Math.max(0, adjust.skinProtection ?? 0)),
     );
 
+    // Same relative blur radius as the Rust LumaBlur box blur.
     const maxDim = Math.max(this.canvas.width, this.canvas.height);
     gl.uniform2f(
       this.uTap,
-      (maxDim * 0.008) / Math.max(1, this.canvas.width),
-      (maxDim * 0.008) / Math.max(1, this.canvas.height),
+      (CLARITY_BLUR_RATIO * maxDim) / Math.max(1, this.canvas.width),
+      (CLARITY_BLUR_RATIO * maxDim) / Math.max(1, this.canvas.height),
     );
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);

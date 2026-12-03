@@ -65,13 +65,13 @@ pub fn apply_lut_to_image_adjusted(
         .for_each(|(row_index, row)| {
             let v = (row_index as f32 + 0.5) / height as f32;
             for (column, pixel) in row.chunks_exact_mut(3).enumerate() {
+                let u = (column as f32 + 0.5) / width as f32;
                 let mut input = [
                     pixel[0] as f32 / 255.0,
                     pixel[1] as f32 / 255.0,
                     pixel[2] as f32 / 255.0,
                 ];
                 if let Some(blur) = &clarity_blur {
-                    let u = (column as f32 + 0.5) / width as f32;
                     input = apply_clarity(input, blur.sample(u, v), adjustments.clarity);
                 }
                 let adjusted = apply_adjustments(input, &adjustments);
@@ -87,7 +87,7 @@ pub fn apply_lut_to_image_adjusted(
                         adjusted[2] + (graded[2] - adjusted[2]) * effective,
                     ]
                 };
-                let output = apply_grain(output, adjustments.grain, column, row_index);
+                let output = apply_grain(output, adjustments.grain, u, v);
                 pixel[0] = quantize(output[0]);
                 pixel[1] = quantize(output[1]);
                 pixel[2] = quantize(output[2]);

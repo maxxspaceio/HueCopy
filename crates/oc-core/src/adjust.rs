@@ -420,25 +420,37 @@ pub fn skin_weight(rgb: [f32; 3]) -> f32 {
     hue_weight * smoothstep(0.15, 0.45, saturation) * smoothstep(0.12, 0.35, value)
 }
 
-fn grain_noise(x: u32, y: u32) -> f32 {
-    let mut hash = x
+/// Integer hash shared verbatim with `grain_cell_noise` in the GLSL preview
+/// and with `src/gpu/grain.ts`. Golden triples live in
+/// `crate::contract::GRAIN_HASH_SAMPLES`.
+pub fn grain_noise_cell(gx: u32, gy: u32) -> f32 {
+    let mut hash = gx
         .wrapping_mul(374_761_393)
-        .wrapping_add(y.wrapping_mul(668_265_263))
+        .wrapping_add(gy.wrapping_mul(668_265_263))
         .wrapping_add(0x9E37_79B9);
     hash = (hash ^ (hash >> 13)).wrapping_mul(1_274_126_177);
     hash ^= hash >> 16;
     (hash & 0xFFFF) as f32 / 65_535.0 - 0.5
 }
 
-/// Deterministic monochrome film grain, applied after the LUT. The same
-/// integer hash is used in GLSL so the preview does not shimmer on redraw.
-pub fn apply_grain(rgb: [f32; 3], grain: f32, x: usize, y: usize) -> [f32; 3] {
+/// Deterministic monochrome film grain, applied after the LUT.
+///
+/// `u` and `v` are normalized pixel-center coordinates, not pixel indices:
+/// both the 2400px preview and the full-resolution export derive the same
+/// grid cell from them, so the pattern matches at the same relative position.
+pub fn apply_grain(rgb: [f32; 3], grain: f32, u: f32, v: f32) -> [f32; 3] {
     if grain <= 1e-4 {
         return rgb;
     }
+    let grid = crate::contract::GRAIN_GRID as f32;
+    let gx = (u.clamp(0.0, 1.0) * grid) as u32;
+    let gy = (v.clamp(0.0, 1.0) * grid) as u32;
     let l = luma(rgb).clamp(0.0, 1.0);
     let mask = 1.0 - (2.0 * l - 1.0) * (2.0 * l - 1.0);
-    let delta = grain_noise(x as u32, y as u32) * grain * 0.12 * mask;
+    let delta = grain_noise_cell(gx, gy)
+        * grain
+        * crate::contract::grain_amplitude()
+        * mask;
     [
         (rgb[0] + delta).clamp(0.0, 1.0),
         (rgb[1] + delta).clamp(0.0, 1.0),
@@ -456,7 +468,7 @@ pub struct LumaBlur {
 
 impl LumaBlur {
     pub fn from_rgb(img: &RgbImage) -> Self {
-        const MAX_EDGE: usize = 512;
+        let max_edge = crate::contract::CLARITY_BLUR_MAX_EDGE as usize;
         let (width, height) = img.dimensions();
         let (width, height) = (width as usize, height as usize);
         if width == 0 || height == 0 {
@@ -466,7 +478,7 @@ impl LumaBlur {
                 height: 0,
             };
         }
-        let scale = (MAX_EDGE as f32 / width.max(height) as f32).min(1.0);
+        let scale = (max_edge as f32 / width.max(height) as f32).min(1.0);
         let bw = ((width as f32 * scale).round() as usize).max(1);
         let bh = ((height as f32 * scale).round() as usize).max(1);
         let raw = img.as_raw();
@@ -499,7 +511,9 @@ impl LumaBlur {
             }
         });
 
-        let radius = ((bw.max(bh) as f32 * 0.006).round() as usize).max(2);
+        let radius = ((bw.max(bh) as f32 * crate::contract::clarity_blur_ratio()).round()
+            as usize)
+            .max(2);
         let mut temp = vec![0f32; bw * bh];
         for _ in 0..3 {
             box_blur_pass(&data, &mut temp, bw, bh, radius, true);
@@ -765,11 +779,36 @@ mod tests {
     #[test]
     fn grain_is_deterministic_and_respects_zero() {
         let pixel = [0.4, 0.4, 0.4];
-        assert_eq!(apply_grain(pixel, 0.0, 3, 7), pixel);
-        let first = apply_grain(pixel, 1.0, 3, 7);
-        let second = apply_grain(pixel, 1.0, 3, 7);
+        assert_eq!(apply_grain(pixel, 0.0, 0.3, 0.7), pixel);
+        let first = apply_grain(pixel, 1.0, 0.3, 0.7);
+        let second = apply_grain(pixel, 1.0, 0.3, 0.7);
         assert_eq!(first, second);
         assert_ne!(first, pixel);
+    }
+
+    #[test]
+    fn grain_hash_matches_shared_golden_samples() {
+        for &(gx, gy, expected) in crate::contract::GRAIN_HASH_SAMPLES {
+            let value = grain_noise_cell(gx, gy);
+            let hash = ((value + 0.5) * 65_535.0).round() as u32;
+            assert_eq!(hash, expected, "grain hash mismatch at ({gx},{gy})");
+        }
+    }
+
+    #[test]
+    fn grain_depends_on_uv_not_pixel_index() {
+        let pixel = [0.5, 0.5, 0.5];
+        let u: f32 = (123.0 + 0.5) / 2400.0;
+        let v: f32 = (77.0 + 0.5) / 1600.0;
+        // A 2400px preview and an 8000px export land on the same grid cell.
+        let export_u: f32 = (410.0 + 0.5) / 8000.0;
+        assert!((u - export_u).abs() < 0.002);
+        assert_eq!(
+            apply_grain(pixel, 1.0, u, v),
+            apply_grain(pixel, 1.0, u, v)
+        );
+        let shifted = apply_grain(pixel, 1.0, u + 0.02, v);
+        assert_ne!(apply_grain(pixel, 1.0, u, v), shifted);
     }
 
     #[test]

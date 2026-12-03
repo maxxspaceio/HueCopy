@@ -20,10 +20,19 @@
   ],
   "grain": {
     "grid": 1024,
-    "amplitudeMilli": 120
+    "amplitudeMilli": 120,
+    "hashSamples": [
+      { "gx": 0, "gy": 0, "hash": 21539 },
+      { "gx": 1, "gy": 0, "hash": 15056 },
+      { "gx": 0, "gy": 1, "hash": 39404 },
+      { "gx": 512, "gy": 512, "hash": 63305 },
+      { "gx": 1023, "gy": 1023, "hash": 49598 },
+      { "gx": 123, "gy": 456, "hash": 7474 }
+    ]
   },
   "clarity": {
-    "blurMaxEdge": 512
+    "blurMaxEdge": 512,
+    "blurRadiusCells": 3
   },
   "lut": {
     "defaultSize": 33

@@ -52,6 +52,9 @@ pub const GRAIN_AMPLITUDE_MILLI: u32 =
 /// the preview uses the same relative radius.
 pub const CLARITY_BLUR_MAX_EDGE: u32 =
     number_after(CONTRACT.as_bytes(), b"blurMaxEdge");
+/// Box-blur radius on the downscaled luma map, in cells.
+pub const CLARITY_BLUR_RADIUS_CELLS: u32 =
+    number_after(CONTRACT.as_bytes(), b"blurRadiusCells");
 
 pub const DEFAULT_LUT_SIZE: u32 = number_after(CONTRACT.as_bytes(), b"defaultSize");
 pub const PREVIEW_MAX_EDGE: u32 = number_after(CONTRACT.as_bytes(), b"maxEdge");
@@ -60,6 +63,22 @@ pub const PREVIEW_QUALITY: u32 = number_after(CONTRACT.as_bytes(), b"quality");
 pub fn grain_amplitude() -> f32 {
     GRAIN_AMPLITUDE_MILLI as f32 / 1000.0
 }
+
+/// Relative blur radius shared by the Rust box blur and the GLSL tap offset.
+pub fn clarity_blur_ratio() -> f32 {
+    CLARITY_BLUR_RADIUS_CELLS as f32 / CLARITY_BLUR_MAX_EDGE as f32
+}
+
+/// Golden (gx, gy, low-16-bit hash) triples. `scripts/check-parity.mjs`
+/// verifies these against the JSON samples and the JavaScript implementation.
+pub const GRAIN_HASH_SAMPLES: &[(u32, u32, u32)] = &[
+    (0, 0, 21539),
+    (1, 0, 15056),
+    (0, 1, 39404),
+    (512, 512, 63305),
+    (1023, 1023, 49598),
+    (123, 456, 7474),
+];
 
 /// The canonical order. Both renderers must apply adjustments in this order.
 pub const PIPELINE_ORDER: &[&str] = &[
@@ -79,6 +98,8 @@ mod tests {
         assert_eq!(GRAIN_AMPLITUDE_MILLI, 120);
         assert!((grain_amplitude() - 0.12).abs() < 1e-6);
         assert_eq!(CLARITY_BLUR_MAX_EDGE, 512);
+        assert_eq!(CLARITY_BLUR_RADIUS_CELLS, 3);
+        assert!((clarity_blur_ratio() - 3.0 / 512.0).abs() < 1e-9);
         assert_eq!(DEFAULT_LUT_SIZE, 33);
         assert_eq!(PREVIEW_MAX_EDGE, 2400);
         assert_eq!(PREVIEW_QUALITY, 84);

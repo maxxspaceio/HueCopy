@@ -12,6 +12,9 @@ export const GRAIN_GRID: number = contract.grain.grid;
 export const GRAIN_AMPLITUDE: number = contract.grain.amplitudeMilli / 1000;
 
 export const CLARITY_BLUR_MAX_EDGE: number = contract.clarity.blurMaxEdge;
+export const CLARITY_BLUR_RADIUS_CELLS: number = contract.clarity.blurRadiusCells;
+export const CLARITY_BLUR_RATIO: number =
+  CLARITY_BLUR_RADIUS_CELLS / CLARITY_BLUR_MAX_EDGE;
 export const DEFAULT_LUT_SIZE: number = contract.lut.defaultSize;
 
 export const PREVIEW_MAX_EDGE: number = contract.preview.maxEdge;

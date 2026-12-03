@@ -179,7 +179,7 @@ mod tests {
 
     fn flat_stats(median: f32) -> ImageStats {
         let mut q = [0.0f32; QUANTILE_COUNT];
-        for (i, slot) in q.iter_mut().enumerate() {
+        for slot in q.iter_mut() {
             *slot = median;
         }
         ImageStats {
