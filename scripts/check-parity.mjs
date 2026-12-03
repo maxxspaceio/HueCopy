@@ -50,6 +50,9 @@ const styles = read("src/styles.css");
 const shortcutsTs = read("src/lib/shortcuts.ts");
 const helpDialog = read("src/components/ShortcutHelpDialog.tsx");
 const viewer = read("src/components/Viewer.tsx");
+const workspaceDrawer = read("src/components/WorkspaceDrawer.tsx");
+const library = read("src/features/library/LibraryWorkspace.tsx");
+const batch = read("src/features/batch/BatchWorkspace.tsx");
 
 const stripComments = (source) =>
   source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -407,6 +410,61 @@ check(
     styles.includes(".viewer-zoom-controls") &&
     styles.includes("overflow: hidden") &&
     studio.includes("onZoomChange"),
+);
+
+// --- Responsive drawers & forced colors. ---
+check(
+  "Every workspace exposes its collapsed rails through the shared drawer",
+  [studio, color, library, batch].every(
+    (source) =>
+      source.includes("useWorkspaceDrawer()") &&
+      source.includes("DrawerControls") &&
+      source.includes("DrawerToggle") &&
+      source.includes("DrawerScrim") &&
+      source.includes("DrawerCloseButton") &&
+      source.includes("drawer-host") &&
+      source.includes("drawer-rail") &&
+      source.includes("drawer.toggleRail") &&
+      source.includes("drawer.closeRail"),
+  ),
+);
+check(
+  "Drawer state owns Escape, viewport reset and aria associations",
+  workspaceDrawer.includes('event.key !== "Escape"') &&
+    workspaceDrawer.includes("matchMedia(WIDE_QUERY)") &&
+    workspaceDrawer.includes("event.stopPropagation()") &&
+    workspaceDrawer.includes('aria-expanded={open}') &&
+    workspaceDrawer.includes('aria-controls={railId}') &&
+    workspaceDrawer.includes("addEventListener(\"keydown\", onKeyDown, true)"),
+);
+const drawerMedia = styles.split("@media (max-width: 1120px)")[1]?.split(
+  "@media (max-width: 900px)",
+)[0] ?? "";
+check(
+  "The 1120px breakpoint collapses all four grids and their side rails",
+  [".studio-grid", ".color-grid", ".library-grid-layout", ".batch-grid-layout"].every(
+    (name) => drawerMedia.includes(name),
+  ) &&
+    [".rail-left", ".rail-right", ".color-rail", ".library-detail", ".batch-settings"].every(
+      (name) => drawerMedia.includes(name),
+    ) &&
+    drawerMedia.includes(".drawer-rail.is-open") &&
+    drawerMedia.includes(".drawer-scrim.is-open"),
+);
+check(
+  "A 900px breakpoint keeps the compact layout usable",
+  styles.includes("@media (max-width: 900px)") &&
+    styles.includes("flex-wrap: wrap") &&
+    styles.includes(".brand-name"),
+);
+check(
+  "Forced-colors mode preserves boundaries, states and real image colors",
+  styles.includes("@media (forced-colors: active)") &&
+    styles.includes("CanvasText") &&
+    styles.includes("forced-color-adjust: none") &&
+    styles.includes("outline: 2px solid Highlight") &&
+    styles.includes("canvas") &&
+    styles.includes("img"),
 );
 
 if (failures.length > 0) {

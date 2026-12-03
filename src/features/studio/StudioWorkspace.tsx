@@ -9,6 +9,13 @@ import Viewer from "../../components/Viewer";
 import type { ViewerHandle } from "../../components/Viewer";
 import { AdjustmentSliders } from "../../components/AdjustmentControls";
 import type { NumericKey } from "../../lib/adjustmentKeys";
+import {
+  DrawerCloseButton,
+  DrawerControls,
+  DrawerScrim,
+  DrawerToggle,
+  useWorkspaceDrawer,
+} from "../../components/WorkspaceDrawer";
 import SuggestionPanel from "./SuggestionPanel";
 import type {
   Adjustments,
@@ -116,6 +123,7 @@ export default function StudioWorkspace() {
     presetList,
     viewerRef,
   } = props;
+  const drawer = useWorkspaceDrawer();
   const [tab, setTab] = useState(0);
   const [zoomLabel, setZoomLabel] = useState("适应");
   const palette = usePalette(reference?.preview, 5);
@@ -130,8 +138,12 @@ export default function StudioWorkspace() {
   const extension = photo ? fileName(photo.path).split(".").pop()?.toUpperCase() : null;
 
   return (
-    <div className="studio-grid">
-      <aside className="rail rail-left">
+    <div className={`studio-grid drawer-host${drawer.openRail ? " drawer-open" : ""}`}>
+      <aside
+        id="studio-rail-left"
+        className={`rail rail-left drawer-rail drawer-rail-left${drawer.openRail === "left" ? " is-open" : ""}`}
+      >
+        <DrawerCloseButton label="参考图 / 素材" onClose={drawer.closeRail} />
         <div className="rail-heading">
           <span className="rail-title">参考图色彩 DNA</span>
           <button
@@ -257,6 +269,24 @@ export default function StudioWorkspace() {
       </aside>
 
       <section className="studio-center">
+        <DrawerControls>
+          <DrawerToggle
+            side="left"
+            label="参考图 / 素材"
+            icon="photo_library"
+            railId="studio-rail-left"
+            open={drawer.openRail === "left"}
+            onToggle={drawer.toggleRail}
+          />
+          <DrawerToggle
+            side="right"
+            label="调色参数 / 建议"
+            icon="tune"
+            railId="studio-rail-right"
+            open={drawer.openRail === "right"}
+            onToggle={drawer.toggleRail}
+          />
+        </DrawerControls>
         <div className="canvas-toolbar">
           <div className="canvas-file">
             <MaterialIcon name="image" size={16} />
@@ -373,7 +403,11 @@ export default function StudioWorkspace() {
         </div>
       </section>
 
-      <aside className="rail rail-right">
+      <aside
+        id="studio-rail-right"
+        className={`rail rail-right drawer-rail drawer-rail-right${drawer.openRail === "right" ? " is-open" : ""}`}
+      >
+        <DrawerCloseButton label="调色参数 / 建议" onClose={drawer.closeRail} />
         <SuggestionPanel
           suggestions={props.suggestions}
           busy={props.suggesting}
@@ -655,6 +689,7 @@ export default function StudioWorkspace() {
           </span>
         </div>
       </aside>
+      <DrawerScrim open={drawer.openRail !== null} onClose={drawer.closeRail} />
     </div>
   );
 }

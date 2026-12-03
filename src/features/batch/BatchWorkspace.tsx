@@ -4,6 +4,13 @@ import MaterialIcon from "../../components/MaterialIcon";
 import Slider from "../../components/Slider";
 import { estimateBatchOutput } from "../../lib/api";
 import { getBackend } from "../../lib/backend";
+import {
+  DrawerCloseButton,
+  DrawerControls,
+  DrawerScrim,
+  DrawerToggle,
+  useWorkspaceDrawer,
+} from "../../components/WorkspaceDrawer";
 import type {
   BatchExportResult,
   BatchMode,
@@ -89,6 +96,7 @@ export default function BatchWorkspace() {
   const total = progress?.total ?? (result ? result.exported + result.failed : 0);
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const cubeDisabled = recipeMode === "adaptive" || !hasLut;
+  const drawer = useWorkspaceDrawer();
   const [estimate, setEstimate] = useState<Awaited<ReturnType<typeof estimateBatchOutput>> | null>(null);
   const desktop = !getBackend().isDemo;
 
@@ -117,8 +125,18 @@ export default function BatchWorkspace() {
   }, [bitDepth, desktop, format, quality, queue]);
 
   return (
-    <div className="batch-grid-layout">
+    <div className={`batch-grid-layout drawer-host${drawer.openRail ? " drawer-open" : ""}`}>
       <section className="batch-main">
+        <DrawerControls>
+          <DrawerToggle
+            side="right"
+            label="导出设置"
+            icon="dynamic_feed"
+            railId="batch-settings"
+            open={drawer.openRail === "right"}
+            onToggle={drawer.toggleRail}
+          />
+        </DrawerControls>
         <div className="batch-banner">
           <div className="batch-banner-left">
             {recipeCover ? (
@@ -306,7 +324,11 @@ export default function BatchWorkspace() {
         )}
       </section>
 
-      <aside className="batch-settings">
+      <aside
+        id="batch-settings"
+        className={`batch-settings drawer-rail drawer-rail-right${drawer.openRail === "right" ? " is-open" : ""}`}
+      >
+        <DrawerCloseButton label="导出设置" onClose={drawer.closeRail} />
         <h2 className="settings-title">导出设置</h2>
 
         <div className="settings-group">
@@ -477,6 +499,7 @@ export default function BatchWorkspace() {
           </span>
         </div>
       </aside>
+      <DrawerScrim open={drawer.openRail !== null} onClose={drawer.closeRail} />
     </div>
   );
 }

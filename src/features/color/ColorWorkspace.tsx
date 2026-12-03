@@ -10,6 +10,13 @@ import type { ViewerHandle } from "../../components/Viewer";
 import { HslMixer } from "../../components/AdjustmentControls";
 import type { NumericKey } from "../../lib/adjustmentKeys";
 import { WaveformScope, Vectorscope } from "../../components/Scopes";
+import {
+  DrawerCloseButton,
+  DrawerControls,
+  DrawerScrim,
+  DrawerToggle,
+  useWorkspaceDrawer,
+} from "../../components/WorkspaceDrawer";
 import type { Adjustments, ImportedImage } from "../../lib/api";
 import { fileName } from "../../lib/format";
 
@@ -66,11 +73,22 @@ export default function ColorWorkspace() {
   onCurvesChange,
   onApply,
 } = props;
+  const drawer = useWorkspaceDrawer();
   const [band, setBand] = useState(0);
 
   return (
-    <div className="color-grid">
+    <div className={`color-grid drawer-host${drawer.openRail ? " drawer-open" : ""}`}>
       <section className="color-main">
+        <DrawerControls>
+          <DrawerToggle
+            side="right"
+            label="色轮 / 曲线参数"
+            icon="palette"
+            railId="color-rail"
+            open={drawer.openRail === "right"}
+            onToggle={drawer.toggleRail}
+          />
+        </DrawerControls>
         <div className="color-toolbar">
           <div className="color-context">
             <button
@@ -146,7 +164,11 @@ export default function ColorWorkspace() {
         </div>
       </section>
 
-      <aside className="color-rail">
+      <aside
+        id="color-rail"
+        className={`color-rail drawer-rail drawer-rail-right${drawer.openRail === "right" ? " is-open" : ""}`}
+      >
+        <DrawerCloseButton label="色轮 / 曲线参数" onClose={drawer.closeRail} />
         <div className="rail-heading">
           <span className="rail-title">三路色轮 Color Wheels</span>
           <button type="button" className="btn-link" onClick={onReset}>
@@ -225,6 +247,7 @@ export default function ColorWorkspace() {
           </p>
         </div>
       </aside>
+      <DrawerScrim open={drawer.openRail !== null} onClose={drawer.closeRail} />
     </div>
   );
 }

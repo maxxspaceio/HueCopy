@@ -3232,6 +3232,180 @@ img {
 }
 
 /* ==========================================================================
+   Responsive drawers (<= 1120px)
+   ========================================================================== */
+
+/* On wide layouts the drawer chrome is inert and rails stay grid columns. */
+.drawer-host {
+  position: relative;
+}
+
+.drawer-controls,
+.drawer-toggle,
+.drawer-close,
+.drawer-scrim {
+  display: none;
+}
+
+@media (max-width: 1120px) {
+  /* Side rails stop competing with the canvas for horizontal space. */
+  .studio-grid,
+  .color-grid,
+  .library-grid-layout,
+  .batch-grid-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Every rail leaves the grid flow and becomes an overlay drawer. */
+  .rail-left,
+  .rail-right,
+  .color-rail,
+  .library-detail,
+  .batch-settings {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: min(340px, 86vw);
+    z-index: 30;
+    visibility: hidden;
+    background: var(--surface-low);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    transition:
+      transform 180ms var(--ease-state),
+      visibility 180ms;
+  }
+
+  .rail-left {
+    left: 0;
+    border-right: 1px solid var(--outline-variant);
+    transform: translateX(-100%);
+  }
+
+  .rail-right,
+  .color-rail,
+  .library-detail,
+  .batch-settings {
+    right: 0;
+    border-left: 1px solid var(--outline-variant);
+    border-right: 0;
+    transform: translateX(100%);
+  }
+
+  .drawer-rail.is-open {
+    visibility: visible;
+    transform: translateX(0);
+    transition: transform 180ms var(--ease-state);
+  }
+
+  /* The always-reachable entry points: a toggle bar in the main column and a
+     close button inside each drawer. */
+  .drawer-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    background: var(--surface-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--radius);
+    z-index: 2;
+  }
+
+  .drawer-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-end;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--radius-sm);
+    background: var(--surface-container);
+  }
+
+  .drawer-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: rgba(0, 0, 0, 0.48);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 180ms var(--ease-state),
+      visibility 180ms;
+  }
+
+  .drawer-scrim.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .studio-center,
+  .color-main {
+    padding: 12px;
+  }
+
+  .library-main,
+  .batch-main {
+    padding: 14px;
+    gap: 14px;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-header {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  .workspace-tab {
+    padding: 4px 6px;
+  }
+
+  .canvas-toolbar,
+  .color-toolbar,
+  .toolbar-cluster {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .preset-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gallery-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .wheel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .drawer-rail {
+    width: min(320px, 92vw);
+  }
+
+  .search-input {
+    width: 160px;
+  }
+}
+
+/* ==========================================================================
    Accessibility
    ========================================================================== */
 
@@ -3413,4 +3587,105 @@ textarea,
   font-family: var(--font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Forced colors (Windows High Contrast)
+   ========================================================================== */
+@media (forced-colors: active) {
+  /* Theme fills are flattened by the OS palette. Expose boundaries and every
+     selection state with system colors instead of hue-only cues. */
+  :root {
+    --outline: CanvasText;
+    --outline-variant: CanvasText;
+  }
+
+  .app-header,
+  .panel,
+  .panel-flat,
+  .rail,
+  .menu,
+  .modal,
+  .toast,
+  .viewer-stage,
+  .viewer-zoom-controls,
+  .color-rail,
+  .library-detail,
+  .batch-settings,
+  .drawer-controls,
+  .drawer-rail {
+    border: 1px solid CanvasText;
+  }
+
+  .workspace-tab.is-active,
+  .btn-pill.is-active,
+  .quick-card.is-active,
+  .tab-button.is-active,
+  .segmented button.is-active,
+  .chip.is-active,
+  .channel-tab.is-active,
+  .preset-chip.is-active,
+  .hsl-swatch.is-active,
+  .preset-card.is-active,
+  .gallery-item.is-active,
+  .zoom-btn.is-active,
+  .drawer-toggle.is-active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .btn-primary {
+    border: 2px solid ButtonText;
+  }
+
+  .split-divider,
+  .window-resizer,
+  .divider,
+  .toolbar-divider,
+  .menu-divider {
+    background: CanvasText;
+  }
+
+  .checkbox:checked {
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  /* Sliders are custom-drawn; keep their track and thumb readable. */
+  .range {
+    forced-color-adjust: none;
+  }
+
+  /* Photographic and graphical content must keep its real colors. */
+  canvas,
+  img,
+  .canvas-shell,
+  .color-wheel,
+  .curve-editor,
+  .histogram,
+  .waveform-scope,
+  .vectorscope,
+  .dna-thumb,
+  .preset-cover,
+  .batch-cover {
+    forced-color-adjust: none;
+  }
+
+  :where(
+      button,
+      a,
+      input,
+      select,
+      textarea,
+      [role="tab"],
+      [role="menuitem"],
+      [tabindex]:not([tabindex="-1"])
+    ):focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .drawer-scrim {
+    background: CanvasText;
+    opacity: 0.35;
+  }
 }

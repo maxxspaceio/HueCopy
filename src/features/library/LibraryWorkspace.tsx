@@ -4,6 +4,13 @@ import MaterialIcon from "../../components/MaterialIcon";
 import type { GalleryPhoto, ImportedImage, LookItem } from "../../lib/api";
 import { PRESET_CATEGORIES, type RecipePreset } from "../../lib/presets";
 import { swatchesForAdjustments } from "../../lib/palette";
+import {
+  DrawerCloseButton,
+  DrawerControls,
+  DrawerScrim,
+  DrawerToggle,
+  useWorkspaceDrawer,
+} from "../../components/WorkspaceDrawer";
 
 export type LibrarySelection =
   | { kind: "preset"; id: string }
@@ -87,6 +94,7 @@ export default function LibraryWorkspace() {
   onDeleteLook,
   onOpenPhoto,
 } = props;
+  const drawer = useWorkspaceDrawer();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("全部配方");
   const [editName, setEditName] = useState("");
@@ -140,8 +148,18 @@ export default function LibraryWorkspace() {
     : null;
 
   return (
-    <div className="library-grid-layout">
+    <div className={`library-grid-layout drawer-host${drawer.openRail ? " drawer-open" : ""}`}>
       <section className="library-main">
+        <DrawerControls>
+          <DrawerToggle
+            side="right"
+            label="配方详情"
+            icon="bookmark"
+            railId="library-detail"
+            open={drawer.openRail === "right"}
+            onToggle={drawer.toggleRail}
+          />
+        </DrawerControls>
         <div className="library-head">
           <div className="library-title-row">
             <div>
@@ -350,7 +368,11 @@ export default function LibraryWorkspace() {
         )}
       </section>
 
-      <aside className="library-detail">
+      <aside
+        id="library-detail"
+        className={`library-detail drawer-rail drawer-rail-right${drawer.openRail === "right" ? " is-open" : ""}`}
+      >
+        <DrawerCloseButton label="配方详情" onClose={drawer.closeRail} />
         {selected ? (
           <>
             <div className="detail-title-row">
@@ -556,6 +578,7 @@ export default function LibraryWorkspace() {
           </div>
         )}
       </aside>
+      <DrawerScrim open={drawer.openRail !== null} onClose={drawer.closeRail} />
     </div>
   );
 }
