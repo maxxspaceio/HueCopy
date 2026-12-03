@@ -70,6 +70,59 @@ fn migrate_legacy_data(data_dir: &Path, local_dir: &Path) {
     }
 }
 
+/// Preferred startup window size in logical pixels.
+const STARTUP_WINDOW_SIZE: (f64, f64) = (1280.0, 800.0);
+/// Logical-pixel gap kept between the window and the work-area edges.
+const STARTUP_WINDOW_MARGIN: f64 = 16.0;
+
+/// Computes the logical window rectangle for startup: the preferred size
+/// clamped to the monitor work area (excluding the taskbar) with a margin,
+/// centered inside that work area.
+///
+/// Returns `(x, y, width, height)` relative to the work-area origin.
+fn startup_window_rect(
+    preferred: (f64, f64),
+    work: (f64, f64),
+    margin: f64,
+) -> (f64, f64, f64, f64) {
+    let max_width = (work.0 - margin).max(0.0);
+    let max_height = (work.1 - margin).max(0.0);
+    let width = preferred.0.min(max_width);
+    let height = preferred.1.min(max_height);
+    let x = (work.0 - width) / 2.0;
+    let y = (work.1 - height) / 2.0;
+    (x, y, width, height)
+}
+
+/// Sizes and centers the main window inside the current monitor's work area
+/// (excluding the taskbar). A `center: true` window alone is placed against
+/// the full screen, so on small displays the bottom edge can sit under the
+/// taskbar.
+fn center_main_window_in_work_area(app: &tauri::App) {
+    use tauri::{LogicalPosition, LogicalSize};
+
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let Ok(Some(monitor)) = window.current_monitor() else {
+        return;
+    };
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let origin = (
+        area.position.x as f64 / scale,
+        area.position.y as f64 / scale,
+    );
+    let work = (
+        area.size.width as f64 / scale,
+        area.size.height as f64 / scale,
+    );
+    let (x, y, width, height) =
+        startup_window_rect(STARTUP_WINDOW_SIZE, work, STARTUP_WINDOW_MARGIN);
+    let _ = window.set_size(LogicalSize::new(width, height));
+    let _ = window.set_position(LogicalPosition::new(origin.0 + x, origin.1 + y));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -84,6 +137,7 @@ pub fn run() {
             let library = library::Library::open(&data_dir.join("library.sqlite3"))
                 .map_err(|message| IoError::new(ErrorKind::Other, message))?;
             app.manage(library);
+            center_main_window_in_work_area(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -111,4 +165,37 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running HueCopy");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{startup_window_rect, STARTUP_WINDOW_MARGIN, STARTUP_WINDOW_SIZE};
+
+    #[test]
+    fn large_work_area_keeps_preferred_size_centered() {
+        let (x, y, width, height) =
+            startup_window_rect(STARTUP_WINDOW_SIZE, (1920.0, 1032.0), STARTUP_WINDOW_MARGIN);
+        assert_eq!((width, height), STARTUP_WINDOW_SIZE);
+        assert_eq!(x, (1920.0 - STARTUP_WINDOW_SIZE.0) / 2.0);
+        assert_eq!(y, (1032.0 - STARTUP_WINDOW_SIZE.1) / 2.0);
+    }
+
+    #[test]
+    fn small_work_area_clamps_height_and_stays_inside() {
+        // 1366x768 laptop with a taskbar leaves ~728 logical px of height.
+        let (x, y, width, height) =
+            startup_window_rect(STARTUP_WINDOW_SIZE, (1366.0, 728.0), STARTUP_WINDOW_MARGIN);
+        assert_eq!((width, height), (1280.0, 712.0));
+        assert!(x >= 0.0 && y >= 0.0);
+        assert!(y + height <= 728.0);
+        assert!(x + width <= 1366.0);
+    }
+
+    #[test]
+    fn tiny_work_area_stays_clamped_to_positive_size() {
+        let (_, y, width, height) =
+            startup_window_rect(STARTUP_WINDOW_SIZE, (900.0, 500.0), STARTUP_WINDOW_MARGIN);
+        assert_eq!((width, height), (884.0, 484.0));
+        assert!(y >= 0.0);
+    }
 }

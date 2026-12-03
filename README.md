@@ -141,6 +141,11 @@ npm install
 npm run tauri dev        # 原生窗口开发
 ```
 
+启动时窗口默认 1280×800，并按当前显示器的**工作区**（排除任务栏）钳制尺寸、
+精确居中：小屏或高 DPI 下不会出现底边被任务栏遮挡的情况。`center: true` 作为
+显示器信息不可用时的后备；这段逻辑在 `src-tauri/src/lib.rs` 的
+`center_main_window_in_work_area`，由 `startup_window_rect` 的单元测试覆盖。
+
 仅调试界面时可直接启动浏览器演示模式（使用内置示例图，系统能力降级）：
 
 ```bash

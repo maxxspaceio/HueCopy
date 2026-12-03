@@ -545,6 +545,23 @@ check(
     ciWorkflow.includes("npm run test:csp"),
 );
 
+// --- Startup window: fit and center inside the monitor work area. ---
+// `center: true` alone uses the full screen, so on laptops the bottom edge can
+// land under the taskbar. The setup hook clamps to the work area at runtime.
+const mainWindow = (tauriConf.app?.windows ?? []).find((w) => w.label === "main");
+const tauriLib = read("src-tauri/src/lib.rs");
+check(
+  "Startup window is sized and centered inside the monitor work area",
+  mainWindow &&
+    mainWindow.center === true &&
+    mainWindow.width === 1280 &&
+    mainWindow.height === 800 &&
+    tauriLib.includes("center_main_window_in_work_area(app)") &&
+    tauriLib.includes("monitor.work_area()") &&
+    tauriLib.includes("startup_window_rect") &&
+    tauriLib.includes("small_work_area_clamps_height_and_stays_inside"),
+);
+
 if (failures.length > 0) {
   console.error(`\n${failures.length} parity check(s) failed.`);
   process.exit(1);
